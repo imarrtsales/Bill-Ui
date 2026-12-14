@@ -1,0 +1,1 @@
+import ReferenceRegister from '@/components/ReferenceRegister';export default function InvoicesPage(){return <ReferenceRegister title="Sale Invoices" type="INVOICE" actionLabel="Add Sale" createPath="/invoices/new" emptyDescription="Create a sale invoice to record a customer transaction."/>}

@@ -1,0 +1,153 @@
+/*
+ * Typography & spacing tokens: the single source of truth for text sizes.
+ *
+ * Every size is in rem, so the whole scale follows the root size:
+ *   - below 1600px (phones, tablets, 1366/1440 laptops): 16px root
+ *   - 1600px and wider (22" desktops at 1680x1050 / 1920x1080): 17px root
+ *
+ * Tailwind's text-* utilities (tailwind.config.ts) and the theme CSS files read these variables,
+ * so changing a value here resizes that role across the whole app.
+ *
+ *            token          @16px   @17px   used for
+ *   --fs-micro        .78125rem 12.5    13.3    uppercase eyebrows, tiny badges
+ *   --fs-caption      .84375rem 13.5    14.3    captions, chart ticks, chips
+ *   --fs-xs           .875rem   14      14.9    helper text, table headers, meta
+ *   --fs-sm           .9375rem  15      15.9    labels, table cells, buttons, nav
+ *   --fs-base         1rem      16      17      body copy, inputs
+ *   --fs-lg           1.125rem  18      19.1    card headings
+ *   --fs-xl           1.3125rem 21      22.3    dialog / panel headings
+ *   --fs-2xl          1.5rem    24      25.5    section headings
+ *   --fs-3xl          1.875rem  30      31.9    page headings, key statistics
+ *   --fs-4xl          2.25rem   36      38.3    hero numbers
+ */
+:root {
+  --fs-micro: 0.78125rem;
+  --fs-caption: 0.84375rem;
+  --fs-xs: 0.875rem;
+  --fs-sm: 0.9375rem;
+  --fs-base: 1rem;
+  --fs-lg: 1.125rem;
+  --fs-xl: 1.3125rem;
+  --fs-2xl: 1.5rem;
+  --fs-3xl: 1.875rem;
+  --fs-4xl: 2.25rem;
+
+  /* Semantic roles. */
+  --fs-page-title: 1.75rem;
+  --fs-section-title: var(--fs-2xl);
+  --fs-card-title: var(--fs-lg);
+  --fs-body: var(--fs-base);
+  --fs-label: var(--fs-sm);
+  --fs-input: var(--fs-base);
+  --fs-table: var(--fs-sm);
+  --fs-table-head: var(--fs-xs);
+  --fs-button: var(--fs-sm);
+  --fs-nav: var(--fs-sm);
+  --fs-helper: var(--fs-xs);
+  --fs-stat: 1.75rem;
+
+  --lh-tight: 1.25;
+  --lh-snug: 1.4;
+  --lh-body: 1.55;
+
+  /* Comfortable control sizes. */
+  --control-h: 2.5rem;
+  --control-h-sm: 2.125rem;
+
+  /* Gutter around the page content (the flat panels sit this far from the window edge). */
+  --main-pad: 4px;
+}
+
+html {
+  font-size: 16px;
+}
+
+@media (min-width: 1280px) {
+  :root {
+    --main-pad: 8px;
+  }
+}
+
+@media (min-width: 1600px) {
+  html {
+    font-size: 17px;
+  }
+
+  :root {
+    --main-pad: 12px;
+  }
+}
+
+@media (max-width: 639px) {
+  :root {
+    --fs-page-title: 1.375rem;
+    --fs-section-title: 1.25rem;
+    --fs-stat: 1.5rem;
+  }
+}
+
+body {
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+}
+
+/* Native headings start from the role sizes; Tailwind utilities on an element still win. */
+:where(h1) { line-height: var(--lh-tight); }
+:where(h2, h3, h4) { line-height: var(--lh-snug); }
+
+/* Form controls: 16px+ text everywhere (also stops iOS zooming into focused inputs). */
+:where(input:not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea) {
+  font-size: var(--fs-input);
+}
+
+:where(label) {
+  line-height: var(--lh-snug);
+}
+
+:where(table) {
+  font-size: var(--fs-table);
+}
+
+:where(th) {
+  font-size: var(--fs-table-head);
+}
+
+/* Dialogs share the app font instead of switching to Arial. */
+[role='dialog'] {
+  font-family: inherit;
+}
+
+/* Icons next to a label keep their size when the larger text runs out of room. */
+:where(button, a, label, [role='button'], [role='option'], [role='menuitem']) > svg {
+  flex-shrink: 0;
+}
+
+/* Text should wrap rather than push the page wider than the screen. */
+:where(main) :where(h1, h2, h3, p) {
+  overflow-wrap: break-word;
+}
+
+/*
+ * 22-inch desktops (1680x1050, 1920x1080): roomier workspace chrome.
+ * The panels keep their flat look; only their inner padding grows with the extra width.
+ */
+@media (min-width: 1600px) {
+  .reference-toolbar { padding: 0 24px; }
+  .reference-page-header { min-height: 68px; padding: 14px 22px; }
+  .reference-filters { padding: 10px 22px; }
+  .reference-register { padding: 18px 22px; }
+  .reference-master-info { padding: 22px 20px; }
+  .reference-master-search { padding: 16px 20px; }
+  .reference-report-toolbar { padding: 24px 22px; }
+  .reference-reports { grid-template-columns: 220px minmax(0, 1fr); }
+  .reference-settings { grid-template-columns: 270px 1fr; }
+  .reference-settings-content { padding: 30px 44px; gap: 36px; }
+  .reference-profile { padding: 30px 40px; }
+}
+
+/* Paper output keeps its previous compact scale (the old 14px root with the old, smaller steps). */
+@media print {
+  html {
+    font-size: 13px;
+  }
+}
