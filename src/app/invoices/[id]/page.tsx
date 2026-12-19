@@ -1,9 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { usePagePrint } from '@/lib/usePagePrint';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { CheckCircle2, Clock3, Download, FileImage, FileText, IndianRupee, Loader2, Mail, MessageCircle, Paperclip, Send, Share2, XCircle } from 'lucide-react';
+import { CheckCircle2, Clock3, Download, FileImage, FileText, IndianRupee, Loader2, Mail, Paperclip, Send, XCircle } from 'lucide-react';
+import WhatsAppIcon from '@/components/icons/WhatsAppIcon';
 import DocumentConversionDialog from '@/components/documents/DocumentConversionDialog';
 import { conversionReversal } from '@/lib/document-conversion';
 import RowActions, { type RowAction } from '@/components/RowActions';
@@ -17,10 +19,9 @@ import { toast } from '@/components/ToastProvider';
 import { invoiceOutstanding } from '@/lib/outstanding';
 import { api, getApiError, getCurrentUser } from '@/lib/api';
 import { formatCurrency, formatTransactionDate } from '@/lib/format';
-import { getPreferences, normalizePreferences } from '@/lib/preferences';
+import { normalizePreferences } from '@/lib/preferences';
 import { renderMessage, whatsappLink } from '@/lib/messageTemplates';
-import type { Invoice, InvoiceDelivery, InvoiceDeliveryChannel } from '@/types';
-import BackButton from '@/components/BackButton';
+import type { Invoice } from '@/types';
 
 export default function InvoiceDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -31,8 +32,6 @@ export default function InvoiceDetailPage() {
   const [loading, setLoading] = useState(true);
   const [downloading, setDownloading] = useState(false);
   const [downloadingAttachment, setDownloadingAttachment] = useState('');
-  const [sharing, setSharing] = useState(false);
-  const [sendingChannel, setSendingChannel] = useState<InvoiceDeliveryChannel | ''>('');
   const [error, setError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -147,52 +146,12 @@ export default function InvoiceDetailPage() {
     return renderMessage(normalizePreferences(invoice?.business?.preferences).message.invoiceMessage, templateValues(Number(invoice.grandTotal)));
   }
 
-  function reminderSummary() {
-    if (!invoice) return '';
-    const balance = Math.max(0, invoiceOutstanding(invoice));
-    return renderMessage(getPreferences('message').paymentReminderMessage, templateValues(balance));
-  }
-
   function shareWhatsApp(message = invoiceSummary()) {
     if (!invoice) return;
     window.open(whatsappLink(invoice.party.whatsappNumber || invoice.party.phone, message), '_blank', 'noopener,noreferrer');
   }
 
-  function shareEmail() {
-    if (!invoice?.party.email) return;
-    const subject = `Invoice ${invoice.invoiceNumber}`;
-    window.location.href = `mailto:${encodeURIComponent(invoice.party.email || '')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(`${invoiceSummary()}\n\nPlease find the invoice details above. You can attach the downloaded PDF to this email.`)}`;
-  }
-
-  async function nativeShare() {
-    if (!invoice || sharing) return;
-    setSharing(true); setError('');
-    try {
-      const response = await api.get(`/invoices/${id}/pdf`, { responseType: 'blob' });
-      const file = new File([response.data], `${invoice.invoiceNumber}.pdf`, { type: 'application/pdf' });
-      const data: ShareData = { title: `Invoice ${invoice.invoiceNumber}`, text: invoiceSummary(), files: [file] };
-      if (navigator.share && navigator.canShare?.(data)) await navigator.share(data);
-      else if (navigator.share) await navigator.share({ title: data.title, text: data.text });
-      else setError('Native sharing is unavailable in this browser. Use WhatsApp, email, or download the PDF.');
-    } catch (shareError: unknown) {
-      if (!(shareError instanceof DOMException && shareError.name === 'AbortError')) setError('Could not share the invoice. Try downloading the PDF instead.');
-    } finally { setSharing(false); }
-  }
-
-  async function sendThroughProvider(channel: InvoiceDeliveryChannel) {
-    if (!invoice || sendingChannel) return;
-    setSendingChannel(channel); setError('');
-    try {
-      const { data } = await api.post<InvoiceDelivery[]>(`/invoices/${invoice.id}/deliver`, { channels: [channel] });
-      const failed = data.find((attempt) => attempt.status === 'FAILED');
-      await loadInvoice();
-      if (failed) { const message = failed.errorMessage || `${channel === 'EMAIL' ? 'Email' : 'WhatsApp'} delivery failed.`; setError(message); toast.error(message); }
-      else toast.success(`Invoice sent by ${channel === 'EMAIL' ? 'email' : 'WhatsApp'}`);
-    } catch (sendError: unknown) { const message = getApiError(sendError, 'Could not send the invoice.'); setError(message); toast.error(message); }
-    finally { setSendingChannel(''); }
-  }
-
-  async function printPreview(mode: 'regular' | 'thermal') {
+  async function printPreview(mode: 'regular' | 'thermal' = 'regular') {
     if (!invoice || printing) return;
     const tab = window.open('about:blank', '_blank');
     if (!tab) { toast.error('Allow pop-ups to open the print preview.'); return; }
@@ -226,6 +185,9 @@ export default function InvoiceDetailPage() {
     }
   }
 
+  // The toolbar's Print opens this invoice's print preview, the same as the Print action below.
+  usePagePrint(invoice ? () => void printPreview() : null);
+
   if (loading) {
     return <><div className="card"><LoadingState label="Loading invoice..." /></div></>;
   }
@@ -244,7 +206,7 @@ export default function InvoiceDetailPage() {
   const isOpen = !['CANCELLED', 'DRAFT'].includes(invoice.status);
   const canEdit = invoice.status !== 'CANCELLED' && Number(invoice.amountPaid) === 0 && !invoice.creditTotal;
   const scope = `${invoice.business?.id ? '&companyId=' + encodeURIComponent(invoice.business.id) : ''}${invoice.branchId ? '&branchId=' + encodeURIComponent(invoice.branchId) : ''}`;
-  const busyLabel = downloading ? 'Downloading PDF...' : sharing ? 'Preparing to share...' : sendingChannel ? `Sending by ${sendingChannel === 'EMAIL' ? 'email' : 'WhatsApp'}...` : printing ? 'Opening print preview...' : '';
+  const busyLabel = downloading ? 'Downloading PDF...' : printing ? 'Opening print preview...' : '';
 
   // Every invoice action lives in one ⋮ menu; actions that cannot apply right now are left out.
   const actions: Array<RowAction | false | null | undefined> = [
@@ -252,14 +214,8 @@ export default function InvoiceDetailPage() {
     { label: 'Duplicate invoice', icon: 'duplicate', href: `/invoices/new?duplicateId=${encodeURIComponent(invoice.id)}${scope}` },
     invoice.status !== 'CANCELLED' && { label: 'Record payment', icon: 'payment', onClick: () => setShowPayment(true) },
     { label: 'Download PDF', icon: 'download', onClick: () => void downloadPdf() },
-    { label: 'Print (regular)', icon: 'print', onClick: () => void printPreview('regular') },
-    { label: 'Print (thermal)', icon: 'print', onClick: () => void printPreview('thermal') },
-    { label: 'Share...', icon: <Share2 size={15} />, onClick: () => void nativeShare() },
+    { label: 'Print', icon: 'print', onClick: () => void printPreview() },
     Boolean(phone) && { label: 'Share on WhatsApp', icon: 'whatsapp', onClick: () => shareWhatsApp() },
-    Boolean(phone) && balanceDue > 0 && isOpen && { label: 'Send payment reminder', icon: 'whatsapp', onClick: () => shareWhatsApp(reminderSummary()) },
-    Boolean(invoice.party.email) && { label: 'Email', icon: 'email', onClick: shareEmail },
-    Boolean(invoice.party.email) && { label: 'Send PDF by email', icon: 'send', onClick: () => void sendThroughProvider('EMAIL') },
-    Boolean(phone) && { label: 'Send PDF by WhatsApp', icon: 'send', onClick: () => void sendThroughProvider('WHATSAPP') },
     reversal && { label: reversal.label, icon: 'undo', onClick: () => setShowReversal(true) },
     isOpen && { label: 'Cancel invoice', icon: 'cancel', danger: true, onClick: () => setConfirmCancel(true) },
     canDelete && { label: 'Delete', icon: 'delete', danger: true, onClick: () => setConfirmDelete(true) },
@@ -269,7 +225,6 @@ export default function InvoiceDetailPage() {
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          <BackButton fallback="/invoices" />
           <div className="min-w-0">
             <h1 className="truncate text-lg font-extrabold tracking-tight">Sale Invoice {invoice.invoiceNumber}</h1>
             <p className="text-xs">
@@ -291,7 +246,7 @@ export default function InvoiceDetailPage() {
         <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
           <span className="font-semibold">Invoice saved. Share it with {invoice.party.name} on WhatsApp?</span>
           <span className="flex gap-2">
-            <button type="button" onClick={() => { shareWhatsApp(); setOfferShare(false); }} disabled={!phone} className="btn-secondary inline-flex items-center gap-2 text-emerald-700 disabled:opacity-50"><MessageCircle aria-hidden="true" size={15} /> Share on WhatsApp</button>
+            <button type="button" onClick={() => { shareWhatsApp(); setOfferShare(false); }} disabled={!phone} className="btn-secondary inline-flex items-center gap-2 text-emerald-700 disabled:opacity-50"><WhatsAppIcon aria-hidden="true" size={15} /> Share on WhatsApp</button>
             <button type="button" onClick={() => setOfferShare(false)} className="btn-secondary">Not now</button>
           </span>
         </div>
@@ -343,11 +298,11 @@ export default function InvoiceDetailPage() {
       <section className="card mx-auto mt-5 max-w-[860px] overflow-hidden">
         <div className="border-b border-slate-100 p-5">
           <h2 className="flex items-center gap-2 font-bold text-slate-900"><Send size={17} className="text-blue-600" /> Delivery history</h2>
-          <p className="mt-1 text-xs text-slate-500">Send the PDF from the ⋮ menu above. Every delivery attempt is listed here.</p>
+          <p className="mt-1 text-xs text-slate-500">Every delivery attempt is listed here.</p>
         </div>
         <div className="grid gap-4 p-5 lg:grid-cols-[280px_1fr]">
-          <div className="rounded-xl bg-slate-50 p-4 text-xs"><p className="font-bold uppercase tracking-wider text-slate-400">Party destinations</p><div className="mt-3 space-y-2"><p className="flex items-center gap-2 text-slate-700"><Mail size={14} className="text-blue-500" /> {invoice.party.email || 'No email saved'}</p><p className="flex items-center gap-2 text-slate-700"><MessageCircle size={14} className="text-emerald-500" /> {phone || 'No WhatsApp saved'}</p></div><p className="mt-4 border-t border-slate-200 pt-3 text-caption leading-4 text-slate-500">Party preference: <strong className="text-slate-700">{invoice.party.invoiceDeliveryMode === 'AUTOMATIC' ? `Automatic · ${(invoice.party.invoiceDeliveryChannel || 'BOTH').toLowerCase()}` : 'Manual'}</strong></p></div>
-          <div>{invoice.deliveries?.length ? <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">{invoice.deliveries.map((delivery) => <div key={delivery.id} className="flex items-start justify-between gap-4 p-3"><div className="flex min-w-0 items-start gap-2.5">{delivery.status === 'SENT' ? <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-500" /> : delivery.status === 'FAILED' ? <XCircle size={16} className="mt-0.5 shrink-0 text-red-500" /> : <Clock3 size={16} className="mt-0.5 shrink-0 text-amber-500" />}<div className="min-w-0"><p className="text-xs font-bold text-slate-800">{delivery.channel === 'EMAIL' ? 'Email' : 'WhatsApp'} · {delivery.status.toLowerCase()}</p><p className="mt-0.5 truncate text-caption text-slate-500">{delivery.recipient || 'Missing recipient'}</p>{delivery.errorMessage && <p className="mt-1 text-caption leading-4 text-red-600">{delivery.errorMessage}</p>}</div></div><p className="shrink-0 text-caption text-slate-400">{new Date(delivery.attemptedAt).toLocaleString()}</p></div>)}</div> : <div className="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-xs text-slate-400">No delivery attempts yet. Use automatic delivery during creation or send from the ⋮ menu.</div>}</div>
+          <div className="rounded-xl bg-slate-50 p-4 text-xs"><p className="font-bold uppercase tracking-wider text-slate-400">Party destinations</p><div className="mt-3 space-y-2"><p className="flex items-center gap-2 text-slate-700"><Mail size={14} className="text-blue-500" /> {invoice.party.email || 'No email saved'}</p><p className="flex items-center gap-2 text-slate-700"><WhatsAppIcon size={14} className="text-emerald-500" /> {phone || 'No WhatsApp saved'}</p></div><p className="mt-4 border-t border-slate-200 pt-3 text-caption leading-4 text-slate-500">Party preference: <strong className="text-slate-700">{invoice.party.invoiceDeliveryMode === 'AUTOMATIC' ? `Automatic · ${(invoice.party.invoiceDeliveryChannel || 'BOTH').toLowerCase()}` : 'Manual'}</strong></p></div>
+          <div>{invoice.deliveries?.length ? <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">{invoice.deliveries.map((delivery) => <div key={delivery.id} className="flex items-start justify-between gap-4 p-3"><div className="flex min-w-0 items-start gap-2.5">{delivery.status === 'SENT' ? <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-emerald-500" /> : delivery.status === 'FAILED' ? <XCircle size={16} className="mt-0.5 shrink-0 text-red-500" /> : <Clock3 size={16} className="mt-0.5 shrink-0 text-amber-500" />}<div className="min-w-0"><p className="text-xs font-bold text-slate-800">{delivery.channel === 'EMAIL' ? 'Email' : 'WhatsApp'} · {delivery.status.toLowerCase()}</p><p className="mt-0.5 truncate text-caption text-slate-500">{delivery.recipient || 'Missing recipient'}</p>{delivery.errorMessage && <p className="mt-1 text-caption leading-4 text-red-600">{delivery.errorMessage}</p>}</div></div><p className="shrink-0 text-caption text-slate-400">{new Date(delivery.attemptedAt).toLocaleString()}</p></div>)}</div> : <div className="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-xs text-slate-400">No delivery attempts yet. Turn on automatic delivery for the party to send invoices when they are created.</div>}</div>
         </div>
       </section>
 

@@ -1,5 +1,5 @@
 "use client";
-import FinanceWorkspace from '@/components/accounting/FinanceWorkspace';
+import BankAccountsWorkspace from '@/components/accounting/BankAccountsWorkspace';
 
 
 import {
@@ -41,6 +41,7 @@ import {
 } from "@/lib/encryptedStorage";
 
 import { toast } from "@/components/ToastProvider";
+import ConfirmDialog from "@/components/ConfirmDialog";
 
 /* ========================================================================== */
 /* TYPES                                                                      */
@@ -164,6 +165,10 @@ export default function CashBanksPage() {
     error,
     setError,
   ] = useState("");
+
+  const [pendingRemoval, setPendingRemoval] = useState<BankAccount | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const [removeError, setRemoveError] = useState("");
 
   /* ------------------------------------------------------------------------ */
   /* LOAD                                                                     */
@@ -394,28 +399,24 @@ export default function CashBanksPage() {
   /* REMOVE                                                                   */
   /* ------------------------------------------------------------------------ */
 
-  async function removeAccount(
-    account: BankAccount,
-  ) {
-    if (
-      !window.confirm(
-        `Remove ${account.bankName} ending in ${account.accountNumber.slice(
-          -4,
-        )}?`,
-      )
-    ) {
-      return;
-    }
+  function removeAccount(account: BankAccount) {
+    setRemoveError("");
+    setPendingRemoval(account);
+  }
 
+  async function confirmRemoveAccount() {
+    if (!pendingRemoval || removing) return;
+    setRemoving(true);
+    setRemoveError("");
     try {
-      await api.delete(`/accounts/${account.id}`);
+      await api.delete(`/accounts/${pendingRemoval.id}`);
       await refreshAccounts();
-
-      setMessage(
-        "Bank account removed.",
-      );
+      setPendingRemoval(null);
+      setMessage("Bank account removed.");
     } catch (error) {
-      setError(getApiError(error, "Could not remove bank account."));
+      setRemoveError(getApiError(error, "Could not remove bank account."));
+    } finally {
+      setRemoving(false);
     }
   }
 
@@ -425,7 +426,7 @@ export default function CashBanksPage() {
 
   return (
     <>
-      <FinanceWorkspace mode="banks" onAdd={startAdd} onEdit={id=>{const a=accounts.find(a=>a.id===id);if(a)startEdit(a);}} onDeleted={()=>void refreshAccounts()} version={JSON.stringify(accounts.map(a=>[a.id,a.updatedAt]))}/>
+      <BankAccountsWorkspace onAdd={startAdd} onEdit={id=>{const a=accounts.find(a=>a.id===id);if(a)startEdit(a);}} onDeleted={()=>void refreshAccounts()} version={JSON.stringify(accounts.map(a=>[a.id,a.updatedAt]))}/>
       <div className="reference-legacy-master min-h-screen bg-slate-50/60">
         {legacyAccounts.length > 0 && <div className="card mb-4 flex flex-wrap items-center justify-between gap-3 p-4"><p className="text-xs text-slate-600">{legacyAccounts.length} existing bank accounts are saved on this device.</p><button type="button" className="btn-secondary" disabled={saving} onClick={() => void importLegacyAccounts()}>Import saved accounts</button></div>}
         {/* ================================================================ */}
@@ -754,11 +755,7 @@ export default function CashBanksPage() {
                         account,
                       )
                     }
-                    onDelete={() =>
-                      void removeAccount(
-                        account,
-                      )
-                    }
+                    onDelete={() => removeAccount(account)}
                   />
                 ),
               )}
@@ -826,6 +823,19 @@ export default function CashBanksPage() {
           updateField={
             updateField
           }
+        />
+      )}
+
+      {pendingRemoval && (
+        <ConfirmDialog
+          title="Remove bank account"
+          message={`Remove ${pendingRemoval.bankName} ending in ${pendingRemoval.accountNumber.slice(-4)}?`}
+          confirmLabel="Remove"
+          busy={removing}
+          busyLabel="Removing..."
+          error={removeError}
+          onCancel={() => setPendingRemoval(null)}
+          onConfirm={() => void confirmRemoveAccount()}
         />
       )}
     </>

@@ -9,7 +9,7 @@ import './design-tokens.css';
 import './text-black.css';
 
 export const metadata: Metadata = {
-  title: 'iMarrt Billing — Billing & Invoicing',
+  title: { default: 'iMarrt Billing — Billing & Invoicing', template: '%s · iMarrt Billing' },
   description: 'Professional billing and invoicing software',
   icons: { icon: 'data:,' },
 };

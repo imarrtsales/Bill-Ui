@@ -2,8 +2,9 @@
  * Site-wide black text.
  *
  * Every text colour in the app (Tailwind classes, CSS modules, the reference/brand themes and inline
- * styles) is shown as black. The only exception is text that sits on a dark or filled background —
- * the sidebar, filled buttons, active chips, tooltips — which stays white so it remains readable.
+ * styles) is shown as black. The exception is text that sits on a dark or filled background — the
+ * sidebar, filled buttons, active chips, tooltips — which stays white so it remains readable. Yellow
+ * (brand) backgrounds are the exception to that: they always take black text (section 2b).
  * Icons keep their own colour classes. Loaded last in the root layout so it wins over the themes.
  */
 
@@ -21,11 +22,10 @@ body ::placeholder {
 /* 2. Text on dark or filled backgrounds stays white. */
 :is(
   .text-white,
-  .btn-primary,
   .bg-black, .bg-slate-950, .bg-slate-900, .bg-slate-800, .bg-slate-700, .bg-slate-600, .bg-gray-900, .bg-gray-800,
-  .bg-blue-600, .bg-blue-700, .bg-blue-800, .bg-blue-900, .bg-indigo-600, .bg-indigo-700,
-  .bg-violet-600, .bg-violet-700, .bg-emerald-600, .bg-emerald-700, .bg-green-600, .bg-green-700,
-  .bg-red-600, .bg-red-700, .bg-rose-600, .bg-rose-700, .bg-brand-600, .bg-brand-700, .bg-\[\#2348c8\],
+  .bg-blue-700, .bg-blue-800, .bg-blue-900, .bg-indigo-700,
+  .bg-violet-700, .bg-emerald-600, .bg-emerald-700, .bg-green-600, .bg-green-700,
+  .bg-red-600, .bg-red-700, .bg-rose-600, .bg-rose-700, .bg-brand-700, .bg-\[\#2348c8\],
   .reference-sidebar, .reference-settings-nav, .reference-purchase, .brand-kpi.featured,
   .reference-status-chips .chip-active, .reference-party-tabs small, .transaction-report-range span,
   [class*="saveButton"], [class*="typeTabActive"], [class*="tabClose"], [class*="quick-calculator-equals"],
@@ -34,11 +34,10 @@ body ::placeholder {
 ),
 :is(
   .text-white,
-  .btn-primary,
   .bg-black, .bg-slate-950, .bg-slate-900, .bg-slate-800, .bg-slate-700, .bg-slate-600, .bg-gray-900, .bg-gray-800,
-  .bg-blue-600, .bg-blue-700, .bg-blue-800, .bg-blue-900, .bg-indigo-600, .bg-indigo-700,
-  .bg-violet-600, .bg-violet-700, .bg-emerald-600, .bg-emerald-700, .bg-green-600, .bg-green-700,
-  .bg-red-600, .bg-red-700, .bg-rose-600, .bg-rose-700, .bg-brand-600, .bg-brand-700, .bg-\[\#2348c8\],
+  .bg-blue-700, .bg-blue-800, .bg-blue-900, .bg-indigo-700,
+  .bg-violet-700, .bg-emerald-600, .bg-emerald-700, .bg-green-600, .bg-green-700,
+  .bg-red-600, .bg-red-700, .bg-rose-600, .bg-rose-700, .bg-brand-700, .bg-\[\#2348c8\],
   .reference-sidebar, .reference-settings-nav, .reference-purchase, .brand-kpi.featured,
   .reference-status-chips .chip-active, .reference-party-tabs small, .transaction-report-range span,
   [class*="saveButton"], [class*="typeTabActive"], [class*="tabClose"], [class*="quick-calculator-equals"],
@@ -50,6 +49,34 @@ body ::placeholder {
 .group:hover .group-hover\:text-white,
 .group:hover .group-hover\:text-white *:not(svg):not(svg *) {
   color: #fff !important;
+}
+
+/* 2b. Yellow backgrounds always take black text, wherever they sit (the active sidebar item, primary
+ * buttons, active settings tab, and .bg-blue/indigo/violet/brand-600, which brand-theme.css paints yellow).
+ * Each selector is repeated ( :is(…):is(…) ) so it outranks every white-text rule in this file. */
+:is(
+  .btn-primary, .brand-primary, .reference-sale, .reference-nav-active, .reference-settings-nav a[aria-current="page"],
+  .reference-party-tabs small, .bg-brand-600, .bg-blue-600, .bg-indigo-600, .bg-violet-600,
+  .bg-yellow-300, .bg-yellow-400, .bg-yellow-500, .bg-amber-300, .bg-amber-400, .bg-amber-500,
+  .bg-\[\#f5b700\], .bg-\[\#ffc526\], .bg-\[\#ffcb2e\]
+):is(
+  .btn-primary, .brand-primary, .reference-sale, .reference-nav-active, .reference-settings-nav a[aria-current="page"],
+  .reference-party-tabs small, .bg-brand-600, .bg-blue-600, .bg-indigo-600, .bg-violet-600,
+  .bg-yellow-300, .bg-yellow-400, .bg-yellow-500, .bg-amber-300, .bg-amber-400, .bg-amber-500,
+  .bg-\[\#f5b700\], .bg-\[\#ffc526\], .bg-\[\#ffcb2e\]
+),
+:is(
+  .btn-primary, .brand-primary, .reference-sale, .reference-nav-active, .reference-settings-nav a[aria-current="page"],
+  .reference-party-tabs small, .bg-brand-600, .bg-blue-600, .bg-indigo-600, .bg-violet-600,
+  .bg-yellow-300, .bg-yellow-400, .bg-yellow-500, .bg-amber-300, .bg-amber-400, .bg-amber-500,
+  .bg-\[\#f5b700\], .bg-\[\#ffc526\], .bg-\[\#ffcb2e\]
+):is(
+  .btn-primary, .brand-primary, .reference-sale, .reference-nav-active, .reference-settings-nav a[aria-current="page"],
+  .reference-party-tabs small, .bg-brand-600, .bg-blue-600, .bg-indigo-600, .bg-violet-600,
+  .bg-yellow-300, .bg-yellow-400, .bg-yellow-500, .bg-amber-300, .bg-amber-400, .bg-amber-500,
+  .bg-\[\#f5b700\], .bg-\[\#ffc526\], .bg-\[\#ffcb2e\]
+) *:not(svg):not(svg *) {
+  color: #000 !important;
 }
 
 .reference-sidebar ::placeholder,
@@ -68,9 +95,9 @@ body ::placeholder {
 
 /* …while filled badges and buttons inside those panels keep white text. */
 :is(.reference-sidebar, .reference-settings-nav, .bg-slate-950, .bg-slate-900, .bg-blue-700)
-  :is(.bg-white, [role="listbox"], [role="menu"], [role="dialog"]) :is(.text-white, .btn-primary),
+  :is(.bg-white, [role="listbox"], [role="menu"], [role="dialog"]) .text-white,
 :is(.reference-sidebar, .reference-settings-nav, .bg-slate-950, .bg-slate-900, .bg-blue-700)
-  :is(.bg-white, [role="listbox"], [role="menu"], [role="dialog"]) :is(.text-white, .btn-primary) *:not(svg):not(svg *) {
+  :is(.bg-white, [role="listbox"], [role="menu"], [role="dialog"]) .text-white *:not(svg):not(svg *) {
   color: #fff !important;
 }
 

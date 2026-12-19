@@ -12,7 +12,6 @@ import {
   FileSpreadsheet,
   Filter,
   Mail,
-  MessageCircle,
   Plus,
   Printer,
   ScanLine,
@@ -20,6 +19,7 @@ import {
   Share2,
   X,
 } from "lucide-react";
+import WhatsAppIcon from '@/components/icons/WhatsAppIcon';
 import PageHeader from "@/components/PageHeader";
 import { MenuButton, MenuLink, Popover } from "@/components/PopoverMenu";
 import RowActions from "@/components/RowActions";
@@ -28,8 +28,10 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/ContentState"
 import { toast } from "@/components/ToastProvider";
 import { api, getAllPages, getApiError, getCurrentUser } from "@/lib/api";
 import { localDate } from "@/lib/business-report";
+import { PERIOD_OPTIONS, periodRange, type Period } from "@/lib/periods";
 import { DOCUMENT_CONFIG } from "@/lib/documents";
 import { formatCurrency, formatDate } from "@/lib/format";
+import { printSheet } from "@/lib/printSheet";
 import { documentOutstanding } from "@/lib/outstanding";
 import { whatsappLink } from "@/lib/messageTemplates";
 import { setPendingBillUploads } from "@/lib/pendingBillUploads";
@@ -38,7 +40,6 @@ import { usePageState } from '@/lib/navigation';
 
 type BillState = "PAID" | "UNPAID" | "PARTIAL" | "OVERDUE" | "DRAFT" | "CANCELLED";
 type StatusFilter = "ALL" | BillState;
-type Period = "ALL" | "THIS_MONTH" | "LAST_MONTH" | "THIS_QUARTER" | "THIS_FY" | "CUSTOM";
 type ColumnKey = "date" | "billNo" | "party" | "paymentType" | "amount" | "balance" | "due" | "status";
 type ColumnFilter = { text?: string; min?: string; max?: string };
 
@@ -77,15 +78,6 @@ const STATUS_OPTIONS: Array<[StatusFilter, string]> = [
   ["CANCELLED", "Cancelled"],
 ];
 
-const PERIOD_OPTIONS: Array<[Period, string]> = [
-  ["ALL", "All time"],
-  ["THIS_MONTH", "This month"],
-  ["LAST_MONTH", "Last month"],
-  ["THIS_QUARTER", "This quarter"],
-  ["THIS_FY", "This financial year"],
-  ["CUSTOM", "Custom"],
-];
-
 const COLUMNS: Array<{ key: ColumnKey; label: string; kind: "date" | "text" | "number" | "status"; align?: "right" }> = [
   { key: "date", label: "Date", kind: "date" },
   { key: "billNo", label: "Bill No.", kind: "text" },
@@ -96,29 +88,6 @@ const COLUMNS: Array<{ key: ColumnKey; label: string; kind: "date" | "text" | "n
   { key: "due", label: "Due Date", kind: "date" },
   { key: "status", label: "Status", kind: "status" },
 ];
-
-/** Inclusive YYYY-MM-DD range for a preset; Indian financial years start in April. */
-function periodRange(period: Period, now = new Date()): { from: string; to: string } {
-  const y = now.getFullYear();
-  const m = now.getMonth();
-  const day = (year: number, month: number, date: number) => localDate(new Date(year, month, date));
-  switch (period) {
-    case "THIS_MONTH":
-      return { from: day(y, m, 1), to: day(y, m + 1, 0) };
-    case "LAST_MONTH":
-      return { from: day(y, m - 1, 1), to: day(y, m, 0) };
-    case "THIS_QUARTER": {
-      const start = m - (m % 3);
-      return { from: day(y, start, 1), to: day(y, start + 3, 0) };
-    }
-    case "THIS_FY": {
-      const startYear = m >= 3 ? y : y - 1;
-      return { from: day(startYear, 3, 1), to: day(startYear + 1, 2, 31) };
-    }
-    default:
-      return { from: "", to: "" };
-  }
-}
 
 function daysBetween(fromDay: string, toDay: string) {
   return Math.round((Date.parse(`${toDay}T00:00:00Z`) - Date.parse(`${fromDay}T00:00:00Z`)) / 86400000);
@@ -341,18 +310,20 @@ export default function PurchaseBillRegister() {
   }
 
   function printRegister() {
-    const frame = document.createElement("iframe");
-    frame.setAttribute("aria-hidden", "true");
-    frame.style.cssText = "position:fixed;width:0;height:0;border:0;right:0;bottom:0";
-    document.body.appendChild(frame);
-    const doc = frame.contentDocument;
-    if (!doc || !frame.contentWindow) return frame.remove();
-    doc.open();
-    doc.write(registerMarkup());
-    doc.close();
-    frame.contentWindow.focus();
-    frame.contentWindow.print();
-    window.setTimeout(() => frame.remove(), 1000);
+    void printSheet({
+      title: "Purchase Bills",
+      details: [["Period", from || to ? `${from ? formatDate(from) : "Start"} to ${to ? formatDate(to) : "Today"}` : "All dates"]],
+      tiles: [
+        { label: "Paid", value: formatCurrency(summary.paid) },
+        { label: "Unpaid", value: formatCurrency(summary.unpaid) },
+        { label: "Overdue", value: formatCurrency(summary.overdue) },
+        { label: "Total", value: formatCurrency(summary.total) },
+      ],
+      headers: ["Date", "Bill No.", "Party Name", "Payment Type", "Amount", "Balance Due", "Due Date", "Status"],
+      right: [4, 5],
+      rows: visible.map((row) => ({ cells: [formatDate(row.date), row.billNo || row.documentNumber, row.party, row.paymentType, row.amount.toFixed(2), row.balance.toFixed(2), row.due ? formatDate(row.due) : "", row.status] })),
+      footer: [{ cells: [`Total (${visible.length} bills)`, "", "", "", totals.amount.toFixed(2), totals.balance.toFixed(2), "", ""] }],
+    });
   }
 
   async function openPdf(row: BillRow, download = false) {
@@ -414,8 +385,8 @@ export default function PurchaseBillRegister() {
           <div className="flex flex-wrap items-center gap-2">
             <input ref={uploadInput} type="file" className="hidden" multiple accept="image/png,image/jpeg,image/webp,application/pdf" onChange={(event) => { pickUploads(event.target.files); event.target.value = ""; }} />
             <input ref={cameraInput} type="file" className="hidden" accept="image/*" capture="environment" onChange={(event) => { pickUploads(event.target.files); event.target.value = ""; }} />
-            <div className="inline-flex h-10 overflow-hidden rounded-full border border-red-300 bg-white text-red-600">
-              <button type="button" onClick={() => uploadInput.current?.click()} className="inline-flex items-center gap-2 px-4 text-xs font-bold transition hover:bg-red-50">
+            <div className="inline-flex h-10 overflow-hidden rounded-[10px] border border-[#e4e9f2] bg-white [&_svg]:text-[#2348c8]">
+              <button type="button" onClick={() => uploadInput.current?.click()} className="inline-flex items-center gap-2 px-4 text-xs font-bold transition hover:bg-[#eef3ff]">
                 <ScanLine size={16} aria-hidden="true" />
                 Upload Purchase Bills
               </button>
@@ -423,7 +394,7 @@ export default function PurchaseBillRegister() {
                 label="More upload options"
                 align="right"
                 trigger={(open) => (
-                  <span className={`inline-flex h-full items-center border-l border-red-200 px-2.5 transition hover:bg-red-50 ${open ? "bg-red-50" : ""}`}>
+                  <span className={`inline-flex h-full items-center border-l border-[#e4e9f2] px-2.5 transition hover:bg-[#eef3ff] ${open ? "bg-[#eef3ff]" : ""}`}>
                     <ChevronDown size={16} aria-hidden="true" />
                   </span>
                 )}
@@ -437,7 +408,7 @@ export default function PurchaseBillRegister() {
                 )}
               </Popover>
             </div>
-            <Link href={CREATE_PATH} className="inline-flex h-10 items-center gap-2 rounded-full bg-red-600 px-5 text-xs font-bold text-white shadow-sm transition hover:bg-red-700">
+            <Link href={CREATE_PATH} className="btn-primary inline-flex items-center gap-2 whitespace-nowrap">
               <Plus size={16} aria-hidden="true" />
               Add Purchase
             </Link>
@@ -495,13 +466,13 @@ export default function PurchaseBillRegister() {
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-3 md:flex md:items-center md:gap-2">
-          <SummaryCard label="Paid" value={summary.paid} tone="bg-emerald-50 text-emerald-900 ring-emerald-300" active={status === "PAID"} onClick={() => setStatus(status === "PAID" ? "ALL" : "PAID")} />
+          <SummaryCard label="Paid" value={summary.paid} tone="border border-[#e4e9f2] bg-white ring-emerald-300" active={status === "PAID"} onClick={() => setStatus(status === "PAID" ? "ALL" : "PAID")} />
           <Operator>+</Operator>
-          <SummaryCard label="Unpaid" value={summary.unpaid} tone="bg-sky-50 text-sky-900 ring-sky-300" active={status === "UNPAID"} onClick={() => setStatus(status === "UNPAID" ? "ALL" : "UNPAID")} />
+          <SummaryCard label="Unpaid" value={summary.unpaid} tone="border border-[#e4e9f2] bg-white ring-sky-300" active={status === "UNPAID"} onClick={() => setStatus(status === "UNPAID" ? "ALL" : "UNPAID")} />
           <Operator>+</Operator>
-          <SummaryCard label="Overdue" value={summary.overdue} tone="bg-rose-50 text-rose-900 ring-rose-300" active={status === "OVERDUE"} onClick={() => setStatus(status === "OVERDUE" ? "ALL" : "OVERDUE")} />
+          <SummaryCard label="Overdue" value={summary.overdue} tone="border border-[#e4e9f2] bg-white ring-rose-300" active={status === "OVERDUE"} onClick={() => setStatus(status === "OVERDUE" ? "ALL" : "OVERDUE")} />
           <Operator>=</Operator>
-          <SummaryCard label="Total" value={summary.total} tone="bg-amber-50 text-amber-900 ring-amber-300" active={status === "ALL"} onClick={() => setStatus("ALL")} />
+          <SummaryCard label="Total" value={summary.total} tone="border border-[#e4e9f2] bg-white ring-amber-300" active={status === "ALL"} onClick={() => setStatus("ALL")} />
         </div>
       </section>
 
@@ -584,7 +555,7 @@ export default function PurchaseBillRegister() {
                           <Popover label={`Share ${row.billNo || row.documentNumber}`} align="right" trigger={() => <span className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-blue-700"><Share2 size={16} /></span>}>
                             {(close) => (
                               <div role="menu" className="w-52 py-1">
-                                <MenuLink icon={<MessageCircle size={15} />} href={whatsappLink(row.phone, shareText(row))} external onClick={close}>WhatsApp supplier</MenuLink>
+                                <MenuLink icon={<WhatsAppIcon size={15} />} href={whatsappLink(row.phone, shareText(row))} external onClick={close}>WhatsApp supplier</MenuLink>
                                 <MenuLink icon={<Mail size={15} />} href={`mailto:${encodeURIComponent(row.email ?? "")}?subject=${encodeURIComponent(`Purchase bill ${row.billNo || row.documentNumber}`)}&body=${encodeURIComponent(shareText(row))}`} external onClick={close}>Email supplier</MenuLink>
                                 <MenuButton icon={<Download size={15} />} onClick={() => { close(); void openPdf(row, true); }}>Download PDF</MenuButton>
                               </div>

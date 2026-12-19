@@ -31,9 +31,9 @@ const APP_ROUTES = [
   '/purchases/expenses', '/purchases/orders', '/purchases/orders/[id]', '/purchases/orders/[id]/edit', '/purchases/orders/new',
   '/purchases/payment-out', '/purchases/returns', '/purchases/returns/new', '/purchases/suppliers', '/reports', '/reset-password',
   '/sales', '/sales/delivery-challans', '/sales/delivery-challans/new', '/sales/orders', '/sales/orders/new', '/sales/other-income',
-  '/sales/payment-in', '/sales/proforma', '/sales/proforma/new', '/sales/quotations', '/sales/quotations/new', '/sales/returns',
+  '/sales/payment-in', '/sales/payment-in/new', '/sales/proforma', '/sales/proforma/new', '/sales/quotations', '/sales/quotations/new', '/sales/returns',
   '/sales/returns/new', '/security', '/settings', '/settings/general', '/settings/item', '/settings/party', '/settings/passcode',
-  '/settings/print', '/settings/taxes-gst', '/settings/transaction', '/settings/transaction-message', '/team',
+  '/settings/print', '/settings/security', '/settings/taxes-gst', '/settings/team', '/settings/transaction', '/settings/transaction-message', '/team',
 ];
 const ROUTE_PATTERNS = APP_ROUTES.map((route) => new RegExp(`^${route.replace(/\[[^\]]+\]/g, '[^/]+')}$`));
 const isAppRoute = (path: string) => ROUTE_PATTERNS.some((pattern) => pattern.test(path));

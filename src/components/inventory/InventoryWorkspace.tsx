@@ -2,12 +2,14 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import GodownsView, {type Godown} from './GodownsView';
 import {api,getAllPages,getApiError,onWorkspaceChanged} from '@/lib/api';
+import ConfirmDialog from '@/components/ConfirmDialog';
 import InventoryView, {type InventoryStock as Stock, type InventoryMovement as Movement} from './InventoryView';
 export default function InventoryWorkspace({mode='summary'}:{mode?:'summary'|'godowns'|'adjustments'}){
  const [godowns,setGodowns]=useState<Godown[]>([]),[stocks,setStocks]=useState<Stock[]>([]),[movements,setMovements]=useState<Movement[]>([]);
  const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState('');
  const [name,setName]=useState(''),[address,setAddress]=useState(''),[editing,setEditing]=useState('');
  const [itemId,setItemId]=useState(''),[quantity,setQuantity]=useState(''),[kind,setKind]=useState('IN'),[warehouseId,setWarehouseId]=useState(''),[fromWarehouseId,setFromWarehouseId]=useState(''),[notes,setNotes]=useState(''),[query,setQuery]=useState('');
+ const [pendingDelete,setPendingDelete]=useState(''),[deleteError,setDeleteError]=useState('');
  const requestId=useRef(''),busy=useRef(false);
  const loadController=useRef<AbortController|null>(null);
  const load=useCallback(async()=>{
@@ -36,16 +38,26 @@ export default function InventoryWorkspace({mode='summary'}:{mode?:'summary'|'go
   return()=>{unsubscribe();loadController.current?.abort();};
  },[load]);
  async function saveGodown(event:React.FormEvent){event.preventDefault();if(busy.current)return;busy.current=true;setSaving(true);setError('');try{await api.request({method:editing?'patch':'post',url:editing?`/inventory/godowns/${editing}`:'/inventory/godowns',data:{name:name.trim(),address:address.trim()||undefined}});setName('');setAddress('');setEditing('');await load();}catch(error){setError(getApiError(error,'Could not save godown.'));}finally{busy.current=false;setSaving(false);}}
- async function removeGodown(id:string){if(busy.current||!window.confirm('Delete this empty godown? Linked stock and transactions prevent deletion.'))return;busy.current=true;setSaving(true);try{await api.delete(`/inventory/godowns/${id}`);await load();}catch(error){setError(getApiError(error,'Could not delete godown.'));}finally{busy.current=false;setSaving(false);}}
+ async function removeGodown(){
+  const id=pendingDelete;
+  if(!id||busy.current)return;
+  busy.current=true;setSaving(true);setDeleteError('');
+  try{await api.delete(`/inventory/godowns/${id}`);setPendingDelete('');await load();}
+  catch(error){setDeleteError(getApiError(error,'Could not delete godown.'));}
+  finally{busy.current=false;setSaving(false);}
+ }
  async function saveStock(event:React.FormEvent){event.preventDefault();if(busy.current)return;const amount=Number(quantity);if(!itemId||!Number.isFinite(amount)||amount<=0)return setError('Select an item and positive quantity.');if(kind==='TRANSFER'&&(!warehouseId||warehouseId===fromWarehouseId))return setError('Select a different destination godown.');busy.current=true;setSaving(true);setError('');try{await api.post('/inventory/adjustments',{requestId:requestId.current,itemId,quantity:amount,kind,warehouseId:warehouseId||undefined,fromWarehouseId:kind==='TRANSFER'?fromWarehouseId||undefined:undefined,notes:notes.trim()||undefined});requestId.current=crypto.randomUUID();setQuantity('');setNotes('');await load();}catch(error){setError(getApiError(error,'Could not post stock operation.'));}finally{busy.current=false;setSaving(false);}}
- if(mode==='godowns')return <GodownsView
-  godowns={godowns} loading={loading} saving={saving} error={error}
-  name={name} address={address} editing={editing} query={query}
-  onNameChange={setName} onAddressChange={setAddress} onQueryChange={setQuery}
-  onSave={saveGodown} onRefresh={()=>void load()} onDelete={(id)=>void removeGodown(id)}
-  onEdit={(godown)=>{setEditing(godown.id);setName(godown.name);setAddress(godown.address||'');}}
-  onReset={()=>{setEditing('');setName('');setAddress('');}}
- />;
+ if(mode==='godowns')return <>
+  <GodownsView
+   godowns={godowns} loading={loading} saving={saving} error={error}
+   name={name} address={address} editing={editing} query={query}
+   onNameChange={setName} onAddressChange={setAddress} onQueryChange={setQuery}
+   onSave={saveGodown} onRefresh={()=>void load()} onDelete={(id)=>{setDeleteError('');setPendingDelete(id);}}
+   onEdit={(godown)=>{setEditing(godown.id);setName(godown.name);setAddress(godown.address||'');}}
+   onReset={()=>{setEditing('');setName('');setAddress('');}}
+  />
+  {pendingDelete&&<ConfirmDialog title="Delete godown" message="Delete this empty godown? Linked stock and transactions prevent deletion." busy={saving} error={deleteError} onCancel={()=>setPendingDelete('')} onConfirm={()=>void removeGodown()}/>}
+ </>;
  return <InventoryView
   mode={mode} stocks={stocks} movements={movements} godowns={godowns}
   loading={loading} saving={saving} error={error} query={query}

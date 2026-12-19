@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import Modal from '@/components/Modal';
 import { toast } from '@/components/ToastProvider';
-import { api, getApiError } from '@/lib/api';
+import { api, getApiError, getCached } from '@/lib/api';
 import type { PartyGroup } from '@/types';
 import { codeSet, isCodeTaken } from '@/lib/codes';
 import { useNextGroupCode } from './useNextGroupCode';
@@ -21,7 +21,7 @@ export default function AddPartyGroupModal({ onClose, onSaved }: { onClose: () =
   useEffect(() => { void generate(); }, [generate]);
   useEffect(() => {
     // Existing codes for the duplicate warning; the server still rejects any duplicate on save.
-    api.get<PartyGroup[]>('/party-groups').then(({ data }) => setTakenCodes(codeSet(data))).catch(() => undefined);
+    getCached<PartyGroup[]>('/party-groups').then(({ data }) => setTakenCodes(codeSet(data))).catch(() => undefined);
   }, []);
 
   async function save(event: FormEvent) {

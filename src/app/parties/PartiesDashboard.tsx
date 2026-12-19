@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { ArrowDownLeft, ArrowRight, ArrowUpRight, ChevronRight, FolderOpen, FolderPlus, Plus, RefreshCw, Scale, Users } from 'lucide-react';
-import { api, getAllPages, getApiError } from '@/lib/api';
+import { clearApiCache, getAllPages, getApiError, getCached } from '@/lib/api';
 import { subtractMoney } from '@/lib/billing';
 import { formatCurrency } from '@/lib/format';
 import { buildPartyOverview } from '@/lib/party-dashboard';
@@ -47,7 +47,7 @@ export default function PartiesDashboard() {
   const load = useCallback(async () => {
     const request = ++generation.current;
     setLoading(true); setPartyError(''); setGroupError('');
-    const [partyResult, groupResult] = await Promise.allSettled([getAllPages<Party>('/parties'), api.get<PartyGroup[]>('/party-groups')]);
+    const [partyResult, groupResult] = await Promise.allSettled([getAllPages<Party>('/parties'), getCached<PartyGroup[]>('/party-groups')]);
     if (request !== generation.current) return;
     if (partyResult.status === 'fulfilled') setParties(partyResult.value.data);
     else { setParties([]); setPartyError(getApiError(partyResult.reason, 'Could not load party details.')); }
@@ -80,7 +80,7 @@ export default function PartiesDashboard() {
         <nav className={styles.toolbarLinks} aria-label="Party pages">
           <Link href="/parties/details"><Users size={15} /> Party Details</Link>
           <Link href="/parties/groups"><FolderOpen size={15} /> Party Groups</Link>
-          <button type="button" disabled={loading} onClick={() => void load()}><RefreshCw size={15} className={loading ? 'animate-spin' : ''} /> Refresh</button>
+          <button type="button" disabled={loading} onClick={() => { clearApiCache(); void load(); }}><RefreshCw size={15} className={loading ? 'animate-spin' : ''} /> Refresh</button>
         </nav>
       </div>
 

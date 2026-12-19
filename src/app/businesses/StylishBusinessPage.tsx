@@ -1,83 +1,45 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  ArrowRight,
-  Building2,
-  Check,
-  GitBranch,
-  MapPin,
-  Pencil,
-  Plus,
-  ReceiptText,
-  Search,
-  Sparkles,
-  Trash2,
-  X,
-} from "lucide-react";
+import { ArrowRightLeft, BadgeCheck, Building2, Check, FileText, Pencil, Plus, ReceiptText, Search, Trash2, X } from "lucide-react";
+import clsx from "clsx";
 import ConfirmDialog from "@/components/ConfirmDialog";
-import {
-  EmptyState,
-  ErrorState,
-  LoadingState,
-} from "@/components/ContentState";
-import {
-  api,
-  getActiveBusinessId,
-  getActiveWorkspaceBranchId,
-  getApiError,
-  getCurrentUser,
-  setActiveBusinessId,
-  setActiveWorkspaceBranchId,
-} from "@/lib/api";
-import type { Business, WorkspaceBranch } from "@/types";
-import MainCompanyOverview from "./MainCompanyOverview";
+import { EmptyState, ErrorState, LoadingState } from "@/components/ContentState";
+import { api, getActiveBusinessId, getAllPages, getApiError, getCurrentUser } from "@/lib/api";
+import type { Business } from "@/types";
 import { toast } from "@/components/ToastProvider";
 import { formatRoleLabel } from "@/lib/format";
-import { BranchFormModal, BusinessFormModal } from "./BusinessForms";
+import { switchCompany } from "@/lib/switchCompany";
+import { BusinessFormModal } from "./BusinessForms";
 
-type ConfirmTarget =
-  | { kind: "branch"; branch: WorkspaceBranch }
-  | { kind: "company"; company: Business }
-  | null;
+type Filter = "ALL" | "GST" | "NON_GST";
 
+/**
+ * Companies: every company is a primary company. The only difference between them is GST registration. Each keeps its own
+ * invoices and sales; parties, items and suppliers are shared. The active company is the one the app is working in.
+ */
 export default function StylishBusinessPage() {
-  const [branches, setBranches] = useState<WorkspaceBranch[]>([]);
-  const [branchId, setBranchId] = useState("");
-  const [companyId, setCompanyId] = useState("");
+  const [companies, setCompanies] = useState<Business[]>([]);
+  const [activeId, setActiveId] = useState("");
   const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<Filter>("ALL");
   const [canManage, setCanManage] = useState(false);
+  const [roleLabel, setRoleLabel] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [branchForm, setBranchForm] = useState<{ branch?: WorkspaceBranch } | null>(null);
-  const [companyForm, setCompanyForm] = useState<{
-    business?: Business;
-  } | null>(null);
-  const [confirm, setConfirm] = useState<ConfirmTarget>(null);
+  const [form, setForm] = useState<{ business?: Business } | null>(null);
+  const [deleting, setDeleting] = useState<Business | null>(null);
   const [busy, setBusy] = useState(false);
-  const [roleLabel, setRoleLabel] = useState("");
+  const [switching, setSwitching] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [{ data }, user] = await Promise.all([
-        api.get<WorkspaceBranch[]>("/workspace-branches"),
-        getCurrentUser(),
-      ]);
-      const activeCompany = getActiveBusinessId();
-      const storedBranch = getActiveWorkspaceBranchId();
-      const selected =
-        data.find(({ id }) => id === storedBranch) ??
-        data.find(({ businesses }) =>
-          businesses.some(({ id }) => id === activeCompany),
-        ) ??
-        data[0];
-      setBranches(data);
-      setBranchId(selected?.id ?? "");
-      setCompanyId(activeCompany ?? "");
+      const [{ data }, user] = await Promise.all([getAllPages<Business>("/businesses"), getCurrentUser()]);
+      setCompanies(data);
+      setActiveId(data.find(({ id }) => id === getActiveBusinessId())?.id ?? data[0]?.id ?? "");
       setCanManage(user?.role === "OWNER" || user?.role === "SUPER_ADMIN");
       setRoleLabel(formatRoleLabel(user?.role));
-      if (selected) setActiveWorkspaceBranchId(selected.id);
       setError("");
     } catch (cause) {
       setError(getApiError(cause, "Could not load your companies."));
@@ -86,516 +48,184 @@ export default function StylishBusinessPage() {
     }
   }, []);
 
+  useEffect(() => { void load(); }, [load]);
+
+  // /businesses?newCompany=1 (from the company menus) opens Add company.
   useEffect(() => {
-    void load();
-  }, [load]);
-  const branch = branches.find(({ id }) => id === branchId);
-  useEffect(() => {
-    if (!canManage || !branch || typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("newCompany") === "1") {
-      setCompanyForm({});
-      window.history.replaceState(null, "", window.location.pathname);
-    }
-  }, [branch, canManage]);
-  const companies = useMemo(() => {
+    if (!canManage || new URLSearchParams(window.location.search).get("newCompany") !== "1") return;
+    setForm({});
+    window.history.replaceState(null, "", window.location.pathname);
+  }, [canManage]);
+
+  const gstCount = companies.filter(({ gstRegistered }) => gstRegistered).length;
+  const active = companies.find(({ id }) => id === activeId);
+  const shown = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return (branch?.businesses ?? []).filter(
-      ({ name, legalName, gstin }) =>
-        !query ||
-        [name, legalName, gstin].some((value) =>
-          value?.toLowerCase().includes(query),
-        ),
-    );
-  }, [branch, search]);
-  const totalCompanies = branches.reduce(
-    (sum, item) => sum + item.businesses.length,
-    0,
-  );
+    return companies
+      .filter(({ gstRegistered }) => filter === "ALL" || (filter === "GST" ? gstRegistered : !gstRegistered))
+      .filter(({ name, legalName, gstin }) => !query || [name, legalName, gstin].some((value) => value?.toLowerCase().includes(query)))
+      .sort((a, b) => Number(b.id === activeId) - Number(a.id === activeId) || a.name.localeCompare(b.name));
+  }, [companies, filter, search, activeId]);
 
-  function selectBranch(item: WorkspaceBranch) {
-    if (item.id === branchId) return;
-    setBranchId(item.id);
-    setActiveWorkspaceBranchId(item.id);
-    setSearch("");
-    const company = item.businesses[0];
-    if (company) {
-      setActiveBusinessId(company.id);
-      setCompanyId(company.id);
-    }
-    toast.success(`Switched to ${item.name}`, {
-      description: company ? `Welcome, ${roleLabel} — ${company.name} is now the active company.` : `Welcome, ${roleLabel}.`,
-    });
+  async function open(company: Business) {
+    if (company.id === activeId || switching) return;
+    setSwitching(company.id);
+    await switchCompany(company, { roleLabel, goTo: "/dashboard" });
   }
 
-  function selectCompany(company: Business) {
-    if (company.id === companyId) return;
-    setActiveBusinessId(company.id);
-    setCompanyId(company.id);
-    toast.success(`Switched to ${company.name}`, { description: `Welcome, ${roleLabel}.` });
-  }
-
-  /** Falls back to another branch when the one currently selected goes away. */
-  function reselectBranch(remaining: WorkspaceBranch[], removedId: string) {
-    if (branchId !== removedId) return;
-    const next = remaining[0];
-    setBranchId(next?.id ?? "");
-    setActiveWorkspaceBranchId(next?.id ?? "");
-    const company = next?.businesses[0];
-    setCompanyId(company?.id ?? "");
-    if (company) setActiveBusinessId(company.id);
-  }
-
-  async function deleteBranch(target: WorkspaceBranch) {
+  async function remove(company: Business) {
     setBusy(true);
     try {
-      await api.delete(`/workspace-branches/${target.id}`);
-      const remaining = branches.filter(({ id }) => id !== target.id);
-      setBranches(remaining);
-      reselectBranch(remaining, target.id);
-      setConfirm(null);
-      toast.success(`${target.name} was deleted.`);
-    } catch (deleteError: unknown) {
-      setConfirm(null);
-      toast.error(getApiError(deleteError, "Could not delete main company."));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function deleteCompany(target: Business) {
-    setBusy(true);
-    try {
-      await api.delete(`/businesses/${target.id}`);
-      setConfirm(null);
-      toast.success(`${target.name} was deleted.`);
+      await api.delete(`/businesses/${company.id}`);
+      setDeleting(null);
+      toast.success(`${company.name} was deleted.`);
+      const next = companies.find(({ id }) => id !== company.id);
+      if (company.id === activeId && next) { await switchCompany(next, { roleLabel }); return; }
       await load();
     } catch (deleteError: unknown) {
-      setConfirm(null);
+      setDeleting(null);
       toast.error(getApiError(deleteError, "Could not delete company."));
     } finally {
       setBusy(false);
     }
   }
 
+  const chip = (value: Filter) => clsx("inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition", filter === value ? "border-[#2348c8] bg-[#2348c8] text-white" : "border-slate-200 bg-white hover:bg-slate-50");
+
   return (
     <div className="space-y-5">
-      <section className="relative overflow-hidden rounded-2xl bg-slate-950 text-white shadow-xl shadow-slate-200">
-        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_15%_0%,rgba(37,99,235,0.35),transparent_38%),radial-gradient(circle_at_90%_100%,rgba(124,58,237,0.24),transparent_42%)]" />
-        <div className="pointer-events-none absolute inset-0 opacity-[0.07] [background-image:linear-gradient(rgba(255,255,255,0.2)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.2)_1px,transparent_1px)] [background-size:34px_34px]" />
-        <div className="absolute -right-16 -top-16 h-44 w-44 rounded-full bg-blue-500/25 blur-3xl" />
-        <div className="absolute -bottom-16 left-1/3 h-36 w-36 rounded-full bg-cyan-400/15 blur-3xl" />
-        <div className="relative flex flex-col gap-4 px-5 py-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="max-w-2xl">
-            <span className="inline-flex items-center gap-2 rounded-full bg-blue-500/15 px-3 py-1 text-caption font-black uppercase tracking-[.18em] text-blue-300">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_9px_rgba(52,211,153,0.8)]" />
-              <Sparkles size={12} />
-              Workspace control
-            </span>
-            <h1 className="mt-2 text-xl font-black tracking-tight sm:text-2xl">
-              Main Company &amp; Sub Companies
-            </h1>
-            <p className="mt-1.5 max-w-xl text-xs leading-5 text-slate-400">
-              One main company holds your sub companies. Each sub company keeps its own
-              team, items, parties and transactions; the main company sees them all together.
-            </p>
+      {/* Header */}
+      <section className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#eef3ff] [&_svg]:text-[#2348c8]" aria-hidden="true"><Building2 size={22} /></span>
+          <div className="min-w-0">
+            <h1 className="text-xl font-extrabold tracking-tight sm:text-2xl">Companies</h1>
+            <p className="mt-0.5 max-w-2xl text-xs leading-5">Every company is a primary company: GST registered or non-GST. Each keeps its own invoices and sales, and they share your parties, items and suppliers. Open a company to work in it.</p>
           </div>
-          {canManage && (
-            <button
-              onClick={() => setBranchForm({})}
-              className="group inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-4 text-xs font-extrabold shadow-lg shadow-blue-950/40 transition-all duration-300 hover:-translate-y-0.5 hover:bg-blue-500"
-            >
-              <Plus size={14} className="transition-transform duration-300 group-hover:rotate-90" />
-              Create Main Company
-            </button>
-          )}
         </div>
-        <div className="relative h-[3px] bg-gradient-to-r from-blue-500 via-violet-500 to-cyan-400" />
+        {canManage && (
+          <button type="button" onClick={() => setForm({})} className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-[#2348c8] px-4 text-xs font-bold text-white shadow-sm transition hover:bg-[#1d3caa]">
+            <Plus size={15} /> Add company
+          </button>
+        )}
       </section>
 
       {loading ? (
-        <section className="rounded-2xl border bg-white">
-          <LoadingState label="Loading companies..." />
-        </section>
+        <section className="rounded-2xl border border-slate-200 bg-white"><LoadingState label="Loading companies..." /></section>
       ) : error ? (
-        <section className="rounded-2xl border bg-white">
-          <ErrorState message={error} onRetry={() => void load()} />
-        </section>
-      ) : !branches.length ? (
-        <section className="rounded-2xl border border-dashed border-blue-200 bg-gradient-to-br from-white to-blue-50 py-6">
-          <EmptyState
-            icon={GitBranch}
-            title="Create your main company"
-            description="Start with a main company, then add its sub companies."
-          />
-          {canManage && (
-            <div className="flex justify-center">
-              <button
-                onClick={() => setBranchForm({})}
-                className="btn-primary"
-              >
-                Create Main Company
-              </button>
-            </div>
-          )}
+        <section className="rounded-2xl border border-slate-200 bg-white"><ErrorState message={error} onRetry={() => void load()} /></section>
+      ) : !companies.length ? (
+        <section className="rounded-2xl border border-dashed border-slate-300 bg-white py-8">
+          <EmptyState icon={Building2} title="Create your first company" description="Add a GST registered or non-GST company to start billing." />
+          {canManage && <div className="flex justify-center"><button type="button" onClick={() => setForm({})} className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#2348c8] px-4 text-xs font-bold text-white"><Plus size={15} /> Add company</button></div>}
         </section>
       ) : (
         <>
-          <section className="grid gap-3 sm:grid-cols-3">
-            <Stat
-              icon={GitBranch}
-              label="Main companies"
-              value={branches.length}
-            />
-            <Stat
-              icon={Building2}
-              label="Sub companies"
-              value={totalCompanies}
-            />
-            <Stat
-              icon={ReceiptText}
-              label="Under selected main"
-              value={branch?.businesses.length ?? 0}
-            />
+          {/* Figures */}
+          <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <Figure icon={Building2} tone="bg-blue-50 text-[#2348c8]" label="Companies" value={String(companies.length)} />
+            <Figure icon={BadgeCheck} tone="bg-emerald-50 text-emerald-700" label="GST registered" value={String(gstCount)} />
+            <Figure icon={FileText} tone="bg-violet-50 text-violet-700" label="Non-GST" value={String(companies.length - gstCount)} />
+            <Figure icon={Check} tone="bg-amber-50 text-amber-700" label="Working in" value={active?.name ?? "—"} hint={active ? (active.gstRegistered ? "GST registered" : "Non-GST") : undefined} />
           </section>
-          <section>
-            <div className="mb-2.5 flex items-end justify-between">
-              <div>
-                <p className="text-caption font-black uppercase tracking-[.16em] text-blue-600">
-                  Step 1
-                </p>
-                <h2 className="text-base font-black text-slate-950">
-                  Choose the main company
-                </h2>
+
+          {/* List */}
+          <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+            <div className="flex flex-col gap-3 border-b border-slate-200 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex flex-wrap gap-2" role="group" aria-label="Filter companies">
+                <button type="button" aria-pressed={filter === "ALL"} onClick={() => setFilter("ALL")} className={chip("ALL")}>All <span className="tabular-nums opacity-80">{companies.length}</span></button>
+                <button type="button" aria-pressed={filter === "GST"} onClick={() => setFilter("GST")} className={chip("GST")}>GST <span className="tabular-nums opacity-80">{gstCount}</span></button>
+                <button type="button" aria-pressed={filter === "NON_GST"} onClick={() => setFilter("NON_GST")} className={chip("NON_GST")}>Non-GST <span className="tabular-nums opacity-80">{companies.length - gstCount}</span></button>
               </div>
-              <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-500">
-                {branches.length} available
-              </span>
+              <label className="relative w-full lg:w-72">
+                <span className="sr-only">Search companies</span>
+                <Search aria-hidden="true" size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input type="text" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name or GSTIN" className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-9 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100" />
+                {search && <button type="button" onClick={() => setSearch("")} aria-label="Clear search" className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100"><X size={14} /></button>}
+              </label>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
-              {branches.map((item) => {
-                const selected = item.id === branchId;
-                return (
-                  <div
-                    key={item.id}
-                    className={`group overflow-hidden rounded-xl border shadow-sm transition hover:-translate-y-1 hover:shadow-lg ${selected ? "border-blue-600 bg-gradient-to-br from-blue-600 to-blue-700 text-white" : "border-slate-200 bg-white hover:border-blue-200"}`}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => selectBranch(item)}
-                      className="block w-full p-3.5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400"
-                    >
-                      <div className="flex justify-between">
-                        <span
-                          className={`flex h-9 w-9 items-center justify-center rounded-lg ${selected ? "bg-white/15" : "bg-blue-50 text-blue-600"}`}
-                        >
-                          <GitBranch size={16} />
-                        </span>
-                        {selected ? (
-                          <span className="flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 text-caption font-extrabold">
-                            <Check size={11} />
-                            Selected
-                          </span>
+
+            {!shown.length ? (
+              <p className="px-5 py-12 text-center text-sm">No company matches.</p>
+            ) : (
+              <div className="grid gap-3 p-4 md:grid-cols-2 xl:grid-cols-3">
+                {shown.map((company) => {
+                  const isActive = company.id === activeId;
+                  return (
+                    <article key={company.id} className={clsx("flex flex-col rounded-xl border bg-white transition hover:shadow-md", isActive ? "border-[#2348c8] ring-1 ring-[#2348c8]" : "border-slate-200")}>
+                      <div className="flex items-start gap-3 p-4">
+                        <span className={clsx("flex h-11 w-11 shrink-0 items-center justify-center rounded-xl", company.gstRegistered ? "bg-emerald-50 text-emerald-700" : "bg-violet-50 text-violet-700")} aria-hidden="true"><Building2 size={20} /></span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-start justify-between gap-2">
+                            <h2 className="truncate text-sm font-extrabold">{company.name}</h2>
+                            {isActive && <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#2348c8] px-2 py-0.5 text-caption font-bold text-white"><Check size={11} /> Working in</span>}
+                          </div>
+                          <p className="mt-0.5 truncate text-xs">{company.legalName || "Primary company"}</p>
+                          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                            <span className={clsx("rounded-md px-1.5 py-0.5 text-caption font-bold", company.gstRegistered ? "bg-emerald-50 text-emerald-700" : "bg-violet-50 text-violet-700")}>{company.gstRegistered ? "GST registered" : "Non-GST"}</span>
+                            {company.gstRegistered && company.gstin && <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-caption font-bold">{company.gstin}</span>}
+                            <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-1.5 py-0.5 text-caption font-bold"><ReceiptText size={11} /> {(company._count?.invoices ?? 0).toLocaleString("en-IN")} invoices</span>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="mt-auto flex items-center gap-1.5 border-t border-slate-100 px-3 py-2">
+                        {isActive ? (
+                          <span className="flex-1 px-1 text-xs font-semibold">You are working in this company</span>
                         ) : (
-                          <ArrowRight
-                            size={15}
-                            className="text-slate-300 transition group-hover:translate-x-1 group-hover:text-blue-600"
-                          />
+                          <button type="button" disabled={Boolean(switching)} onClick={() => void open(company)} className="inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#2348c8] px-3 text-xs font-bold text-white transition hover:bg-[#1d3caa] disabled:opacity-60">
+                            <ArrowRightLeft size={13} /> {switching === company.id ? "Opening..." : "Open company"}
+                          </button>
                         )}
-                      </div>
-                      <h3 className="mt-3 truncate text-sm font-black">{item.name}</h3>
-                      <div
-                        className={`mt-1.5 flex items-center gap-1.5 text-xs ${selected ? "text-blue-100" : "text-slate-500"}`}
-                      >
-                        <span
-                          className={`rounded-md px-1.5 py-0.5 font-black ${selected ? "bg-white/10" : "bg-slate-100"}`}
-                        >
-                          {item.code}
-                        </span>
-                        <span>
-                          {item.businesses.length}{" "}
-                          {item.businesses.length === 1 ? "sub company" : "sub companies"}
-                        </span>
-                      </div>
-                      {item.address && (
-                        <p
-                          className={`mt-2 flex items-center gap-1.5 truncate text-xs ${selected ? "text-blue-100" : "text-slate-400"}`}
-                        >
-                          <MapPin size={11} />
-                          {item.address}
-                        </p>
-                      )}
-                    </button>
-                    {canManage && (
-                      <div className={`flex border-t ${selected ? "border-white/15" : "border-slate-100"}`}>
-                        <button
-                          type="button"
-                          onClick={() => setBranchForm({ branch: item })}
-                          aria-label={`Edit ${item.name}`}
-                          className={`inline-flex flex-1 items-center justify-center gap-1 border-r py-1.5 text-caption font-bold transition ${selected ? "border-white/15 text-blue-100 hover:bg-white/10" : "border-slate-100 text-slate-600 hover:bg-blue-50 hover:text-blue-700"}`}
-                        >
-                          <Pencil aria-hidden="true" size={11} /> Edit
-                        </button>
-                        <button
-                          type="button"
-                          disabled={item.businesses.length > 0}
-                          title={item.businesses.length > 0 ? "Move or delete its sub companies first" : undefined}
-                          onClick={() => setConfirm({ kind: "branch", branch: item })}
-                          aria-label={`Delete ${item.name}`}
-                          className={`inline-flex flex-1 items-center justify-center gap-1 py-1.5 text-caption font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${selected ? "text-red-200 hover:bg-red-500/10" : "text-red-600 hover:bg-red-50"}`}
-                        >
-                          <Trash2 aria-hidden="true" size={11} /> Delete
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-          {branch && canManage && branch.businesses.length > 0 && <MainCompanyOverview key={`${branch.id}-${branch.businesses.length}`} group={branch} />}
-          {branch && (
-            <section>
-              <div className="mb-2.5 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-                <div>
-                  <p className="text-caption font-black uppercase tracking-[.15em] text-blue-600">
-                    Step 2 · Sub companies
-                  </p>
-
-                  <h2 className="text-base font-black text-slate-950">
-                    Sub companies of {branch.name}
-                  </h2>
-
-                  <p className="mt-1 text-xs text-slate-500">
-                    Sub companies of other main companies stay hidden.
-                  </p>
-                </div>
-
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <label className="relative block w-full sm:w-52">
-                    {!search && (
-                      <Search
-                        aria-hidden="true"
-                        size={14}
-                        className="pointer-events-none absolute left-3.5 top-1/2 z-10 -translate-y-1/2 text-slate-400"
-                      />
-                    )}
-
-                    <input
-                      type="text"
-                      aria-label="Search companies"
-                      placeholder="Search companies"
-                      value={search}
-                      onChange={(event) => setSearch(event.target.value)}
-                      className={`input-field h-9 w-full pr-9 ${search ? "!pl-3.5" : "!pl-10"
-                        }`}
-                    />
-
-                    {search && (
-                      <button
-                        type="button"
-                        onClick={() => setSearch("")}
-                        aria-label="Clear search"
-                        className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
-                      >
-                        <X aria-hidden="true" size={13} />
-                      </button>
-                    )}
-                  </label>
-
-                  {canManage && (
-                    <button
-                      type="button"
-                      onClick={() => setCompanyForm({})}
-                      className="btn-primary inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap text-xs"
-                    >
-                      <Plus size={13} />
-                      Add Sub Company
-                    </button>
-                  )}
-                </div>
-              </div>
-              {!companies.length ? (
-                <div className="rounded-xl border border-dashed border-slate-200 py-8">
-                  <EmptyState
-                    icon={Building2}
-                    title={
-                      search
-                        ? "No matching companies"
-                        : "No sub companies yet"
-                    }
-                    description={
-                      search
-                        ? "Try another name or GSTIN."
-                        : "Add the first sub company to this main company."
-                    }
-                  />
-                  {!search && canManage && (
-                    <div className="flex justify-center">
-                      <button
-                        onClick={() => setCompanyForm({})}
-                        className="btn-primary"
-                      >
-                        Add First Company
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
-                  {companies.map((company) => {
-                    const active = company.id === companyId;
-                    return (
-                      <div
-                        key={company.id}
-                        className={`group overflow-hidden rounded-xl border transition hover:-translate-y-0.5 hover:shadow-md ${active ? "border-emerald-300 bg-emerald-50/60" : "border-slate-200 hover:border-blue-200"}`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => selectCompany(company)}
-                          className="block w-full p-3.5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-400"
-                        >
-                          <div className="flex justify-between">
-                            <span
-                              className={`flex h-8 w-8 items-center justify-center rounded-lg ${active ? "bg-emerald-600 text-white" : "bg-slate-100 text-slate-600 group-hover:bg-blue-600 group-hover:text-white"}`}
-                            >
-                              <Building2 size={15} />
-                            </span>
-                            {active && (
-                              <span className="flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-caption font-extrabold text-emerald-700">
-                                <Check size={11} />
-                                Active
-                              </span>
-                            )}
-                          </div>
-                          <h3 className="mt-3 truncate text-sm font-black text-slate-950">
-                            {company.name}
-                          </h3>
-                          <p className="mt-1 truncate text-xs text-slate-500">
-                            {company.legalName || "Company workspace"}
-                          </p>
-                          <div className="mt-3 flex items-center justify-between border-t pt-2.5">
-                            <span
-                              className={`rounded-md px-1.5 py-0.5 text-caption font-extrabold ${company.gstRegistered ? "bg-blue-50 text-blue-700" : "bg-violet-50 text-violet-700"}`}
-                            >
-                              {company.gstRegistered
-                                ? "GST Registered"
-                                : "Non GST"}
-                            </span>
-                            <span className="text-caption font-bold text-slate-400">
-                              {company.gstin ||
-                                `${company._count?.invoices ?? 0} invoices`}
-                            </span>
-                          </div>
-                        </button>
                         {canManage && (
-                          <div className="flex border-t border-slate-100">
-                            <button
-                              type="button"
-                              onClick={() => setCompanyForm({ business: company })}
-                              aria-label={`Edit ${company.name}`}
-                              className="inline-flex flex-1 items-center justify-center gap-1 border-r border-slate-100 py-1.5 text-caption font-bold text-slate-600 transition hover:bg-blue-50 hover:text-blue-700"
-                            >
-                              <Pencil aria-hidden="true" size={11} /> Edit
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setConfirm({ kind: "company", company })}
-                              aria-label={`Delete ${company.name}`}
-                              className="inline-flex flex-1 items-center justify-center gap-1 py-1.5 text-caption font-bold text-red-600 transition hover:bg-red-50"
-                            >
-                              <Trash2 aria-hidden="true" size={11} /> Delete
-                            </button>
-                          </div>
+                          <>
+                            <button type="button" onClick={() => setForm({ business: company })} aria-label={`Edit ${company.name}`} title="Edit" className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 hover:bg-slate-50"><Pencil size={14} className="text-[#2348c8]" /></button>
+                            <button type="button" onClick={() => setDeleting(company)} aria-label={`Delete ${company.name}`} title="Delete" className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 hover:bg-red-50"><Trash2 size={14} className="text-red-600" /></button>
+                          </>
                         )}
                       </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-          )}
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
         </>
       )}
-      {branchForm && (
-        <BranchFormModal
-          branch={branchForm.branch}
-          onClose={() => setBranchForm(null)}
-          onSaved={(saved) => {
-            const editing = Boolean(branchForm.branch);
-            setBranchForm(null);
-            if (editing) {
-              setBranches((current) =>
-                current.map((item) => (item.id === saved.id ? { ...item, ...saved, businesses: saved.businesses ?? item.businesses } : item)),
-              );
-            } else {
-              setBranches((current) => [
-                ...current,
-                { ...saved, businesses: saved.businesses ?? [] },
-              ]);
-              setBranchId(saved.id);
-              setActiveWorkspaceBranchId(saved.id);
-            }
-            toast.success(editing ? `${saved.name} was updated.` : `${saved.name} was added.`);
-          }}
-        />
-      )}
-      {companyForm && branch && (
+
+      {form && (
         <BusinessFormModal
-          business={companyForm.business}
-          branch={branch}
-          onClose={() => setCompanyForm(null)}
+          business={form.business}
+          onClose={() => setForm(null)}
           onSaved={(saved) => {
-            const editing = Boolean(companyForm.business);
-            setCompanyForm(null);
+            const editing = Boolean(form.business);
+            setForm(null);
             toast.success(editing ? `${saved.name} was updated.` : `${saved.name} was added.`);
             void load();
           }}
         />
       )}
-      {confirm?.kind === "branch" && (
-        <ConfirmDialog
-          title="Delete branch?"
-          message={`Delete ${confirm.branch.name} (${confirm.branch.code})? This cannot be undone.`}
-          confirmLabel="Delete branch"
-          busy={busy}
-          onCancel={() => setConfirm(null)}
-          onConfirm={() => void deleteBranch(confirm.branch)}
-        />
-      )}
-      {confirm?.kind === "company" && (
+      {deleting && (
         <ConfirmDialog
           title="Delete company?"
-          message={`Delete ${confirm.company.name}? It will be removed from your workspace. Its invoices and records are kept for audit and are not permanently erased.`}
+          message={`Delete ${deleting.name}? It will be removed from your companies. Its invoices and records are kept for audit and are not permanently erased.`}
           confirmLabel="Delete company"
           busy={busy}
-          onCancel={() => setConfirm(null)}
-          onConfirm={() => void deleteCompany(confirm.company)}
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => void remove(deleting)}
         />
       )}
     </div>
   );
 }
 
-function Stat({
-  icon: Icon,
-  label,
-  value,
-}: {
-  icon: typeof GitBranch;
-  label: string;
-  value: number;
-}) {
+function Figure({ icon: Icon, tone, label, value, hint }: { icon: typeof Building2; tone: string; label: string; value: string; hint?: string }) {
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600">
-        <Icon size={16} />
-      </span>
+    <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <span className={clsx("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl", tone)} aria-hidden="true"><Icon size={18} /></span>
       <div className="min-w-0">
-        <p className="truncate text-xs font-bold text-slate-500">{label}</p>
-        <p className="text-lg font-black text-slate-950">
-          {value.toLocaleString("en-IN")}
-        </p>
+        <p className="truncate text-xs font-bold">{label}</p>
+        <p className="truncate text-lg font-extrabold">{value}</p>
+        {hint && <p className="truncate text-caption">{hint}</p>}
       </div>
     </div>
   );

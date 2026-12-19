@@ -51,7 +51,7 @@ function processIcon(process: ProcessColumn): LucideIcon {
 
 export function ProductionViewTabs({ view, onChange, counts }: { view: ProductionView; onChange: (view: ProductionView) => void; counts: { orders: number; active: number } }) {
   return (
-    <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <div role="tablist" aria-label="Production views" className="inline-flex w-full rounded-xl border border-slate-200 bg-white p-1 shadow-sm sm:w-auto">
         {VIEWS.map(({ id, label, icon: Icon }) => (
           <button
@@ -62,7 +62,7 @@ export function ProductionViewTabs({ view, onChange, counts }: { view: Productio
             onClick={() => onChange(id)}
             className={clsx(
               'inline-flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs font-bold transition sm:flex-none',
-              view === id ? 'bg-slate-950 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900',
+              view === id ? 'bg-[#2348c8] text-white shadow-sm' : 'hover:bg-slate-100',
             )}
           >
             <Icon aria-hidden="true" size={14} />
@@ -70,7 +70,7 @@ export function ProductionViewTabs({ view, onChange, counts }: { view: Productio
           </button>
         ))}
       </div>
-      <p className="text-xs font-semibold text-slate-500">{counts.orders} orders · <span className="text-blue-600">{counts.active} in production</span></p>
+      <p className="text-xs font-semibold">{counts.orders} orders · <span className="text-[#2348c8]">{counts.active} in production</span></p>
     </div>
   );
 }
@@ -118,7 +118,7 @@ export function ProductionDashboard({ orders, onOpenOrder, onShowProcess, onShow
         <Panel icon={ClipboardList} title="Order status">
           <StatusMix insights={insights} />
         </Panel>
-        <Panel className="lg:col-span-2" icon={Clock} title="Recent orders" action={<button type="button" onClick={onShowAll} className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:text-blue-700">View all <ArrowRight aria-hidden="true" size={13} /></button>}>
+        <Panel className="lg:col-span-2" icon={Clock} title="Recent orders" action={<button type="button" onClick={onShowAll} className="inline-flex items-center gap-1 text-xs font-bold text-[#2348c8] hover:underline">View all <ArrowRight aria-hidden="true" size={13} /></button>}>
           <RecentOrders orders={insights.recent} onOpenOrder={onOpenOrder} />
         </Panel>
       </div>
@@ -127,7 +127,7 @@ export function ProductionDashboard({ orders, onOpenOrder, onShowProcess, onShow
 }
 
 const KPI_TONES: Record<string, string> = {
-  blue: 'bg-blue-50 text-blue-600',
+  blue: 'bg-blue-50 text-[#2348c8]',
   violet: 'bg-violet-50 text-violet-600',
   amber: 'bg-amber-50 text-amber-600',
   emerald: 'bg-emerald-50 text-emerald-600',
@@ -137,31 +137,31 @@ const KPI_TONES: Record<string, string> = {
 
 function KpiTile({ icon: Icon, label, value, hint, tone }: { icon: LucideIcon; label: string; value: string; hint: string; tone: string }) {
   return (
-    <article className="card min-w-0 p-3.5 sm:p-4">
-      <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-caption font-bold uppercase tracking-wider text-slate-400">{label}</span>
-        <span className={clsx('flex h-7 w-7 shrink-0 items-center justify-center rounded-lg', KPI_TONES[tone])}><Icon aria-hidden="true" size={14} /></span>
+    <article className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="flex items-center gap-2.5">
+        <span className={clsx('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl', KPI_TONES[tone])}><Icon aria-hidden="true" size={17} /></span>
+        <span className="min-w-0 truncate text-xs font-bold">{label}</span>
       </div>
-      <p className="mt-2 truncate text-lg font-extrabold tracking-tight text-slate-950 sm:text-xl">{value}</p>
-      <p className="mt-0.5 truncate text-xs font-medium text-slate-500">{hint}</p>
+      <p className="mt-3 truncate text-xl font-extrabold tracking-tight">{value}</p>
+      <p className="mt-0.5 truncate text-xs">{hint}</p>
     </article>
   );
 }
 
 function Panel({ icon: Icon, title, subtitle, action, className, children }: { icon: LucideIcon; title: string; subtitle?: string; action?: React.ReactNode; className?: string; children: React.ReactNode }) {
   return (
-    <section className={clsx('card min-w-0 p-4 sm:p-5', className)}>
-      <header className="mb-4 flex items-start justify-between gap-3">
+    <section className={clsx('min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm', className)}>
+      <header className="flex items-start justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-5">
         <div className="flex min-w-0 items-start gap-2.5">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600"><Icon aria-hidden="true" size={15} /></span>
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-[#2348c8]"><Icon aria-hidden="true" size={15} /></span>
           <div className="min-w-0">
-            <h2 className="text-sm font-extrabold text-slate-950">{title}</h2>
-            {subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}
+            <h2 className="text-sm font-extrabold">{title}</h2>
+            {subtitle && <p className="mt-0.5 text-xs">{subtitle}</p>}
           </div>
         </div>
         {action}
       </header>
-      {children}
+      <div className="p-4 sm:p-5">{children}</div>
     </section>
   );
 }
@@ -190,7 +190,7 @@ function PipelineChart({ insights, onShowProcess }: { insights: ProductionInsigh
                 <span className="truncate">{processLabel(process)}</span>
               </span>
               <span className="relative h-3 overflow-hidden rounded-full bg-slate-100">
-                {pieces > 0 && <span className="absolute inset-y-0 left-0 rounded-full bg-blue-600 transition-all group-hover:bg-blue-700" style={{ width: `${Math.max(2, (pieces / max) * 100)}%` }} />}
+                {pieces > 0 && <span className="absolute inset-y-0 left-0 rounded-full bg-[#2348c8] transition-all group-hover:bg-[#1d3caa]" style={{ width: `${Math.max(2, (pieces / max) * 100)}%` }} />}
               </span>
               <span className="min-w-[6.5rem] text-right text-xs tabular-nums text-slate-500">
                 <strong className="font-extrabold text-slate-900">{orders}</strong> {orders === 1 ? 'order' : 'orders'} · {pieces.toLocaleString('en-IN')}
@@ -220,13 +220,13 @@ function CostSplit({ insights }: { insights: ProductionInsights }) {
         </div>
         {costTotal > 0 ? (
           <div className="flex h-3 gap-0.5 overflow-hidden rounded-full bg-slate-100" role="img" aria-label={`Material ${formatCurrency(insights.materialCost)}, process ${formatCurrency(insights.processCost)}`}>
-            {insights.materialCost > 0 && <span title={`Material: ${formatCurrency(insights.materialCost)}`} className="h-full bg-blue-700" style={{ width: `${materialShare}%` }} />}
-            {insights.processCost > 0 && <span title={`Process: ${formatCurrency(insights.processCost)}`} className="h-full bg-blue-300" style={{ width: `${100 - materialShare}%` }} />}
+            {insights.materialCost > 0 && <span title={`Material: ${formatCurrency(insights.materialCost)}`} className="h-full bg-[#2348c8]" style={{ width: `${materialShare}%` }} />}
+            {insights.processCost > 0 && <span title={`Process: ${formatCurrency(insights.processCost)}`} className="h-full bg-[#9fb0ee]" style={{ width: `${100 - materialShare}%` }} />}
           </div>
         ) : <div className="h-3 rounded-full bg-slate-100" />}
         <dl className="mt-3 space-y-1.5 text-xs">
-          <div className="flex items-center justify-between gap-2"><dt className="flex items-center gap-2 text-slate-600"><span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm bg-blue-700" />Material</dt><dd className="font-bold text-slate-900">{formatCurrency(insights.materialCost)}</dd></div>
-          <div className="flex items-center justify-between gap-2"><dt className="flex items-center gap-2 text-slate-600"><span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm bg-blue-300" />Process / job work</dt><dd className="font-bold text-slate-900">{formatCurrency(insights.processCost)}</dd></div>
+          <div className="flex items-center justify-between gap-2"><dt className="flex items-center gap-2 text-slate-600"><span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm bg-[#2348c8]" />Material</dt><dd className="font-bold text-slate-900">{formatCurrency(insights.materialCost)}</dd></div>
+          <div className="flex items-center justify-between gap-2"><dt className="flex items-center gap-2 text-slate-600"><span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm bg-[#9fb0ee]" />Process / job work</dt><dd className="font-bold text-slate-900">{formatCurrency(insights.processCost)}</dd></div>
         </dl>
       </div>
     </div>
@@ -271,7 +271,7 @@ function StageYield({ insights }: { insights: ProductionInsights }) {
             <span className="truncate font-semibold text-slate-700">{STAGE_META[type].shortLabel}</span>
             <span className="shrink-0 tabular-nums text-slate-500"><strong className="text-slate-900">{percent}%</strong> · {completed.toLocaleString('en-IN')}/{planned.toLocaleString('en-IN')}{rejected > 0 && <span className="text-red-600"> · {rejected} rej</span>}</span>
           </div>
-          <div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-blue-600" style={{ width: `${percent}%` }} /></div>
+          <div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-[#2348c8]" style={{ width: `${percent}%` }} /></div>
         </li>
       ))}
     </ul>
@@ -289,7 +289,7 @@ function TopCustomers({ insights }: { insights: ProductionInsights }) {
             <span className="flex min-w-0 items-center gap-2"><span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-slate-100 text-caption font-bold text-slate-500">{index + 1}</span><span className="truncate font-semibold text-slate-800">{customer.name}</span></span>
             <span className="shrink-0 tabular-nums text-slate-500"><strong className="text-slate-900">{customer.pieces.toLocaleString('en-IN')}</strong> pcs · {customer.orders}</span>
           </div>
-          <div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-blue-600" style={{ width: `${Math.max(2, (customer.pieces / max) * 100)}%` }} /></div>
+          <div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-[#2348c8]" style={{ width: `${Math.max(2, (customer.pieces / max) * 100)}%` }} /></div>
         </li>
       ))}
     </ol>
@@ -315,10 +315,10 @@ function StatusMix({ insights }: { insights: ProductionInsights }) {
 function RecentOrders({ orders, onOpenOrder }: { orders: ProductionOrder[]; onOpenOrder: (id: string) => void }) {
   if (orders.length === 0) return <EmptyNote>No orders yet.</EmptyNote>;
   return (
-    <div className="-mx-4 overflow-x-auto sm:-mx-5">
+    <div className="-m-4 overflow-x-auto sm:-m-5">
       <table className="w-full min-w-[640px] text-left text-xs">
         <thead>
-          <tr className="border-y border-slate-100 bg-slate-50/70 text-caption font-bold uppercase tracking-wider text-slate-400">
+          <tr className="border-b border-slate-100 bg-slate-50 text-caption font-bold uppercase tracking-wider text-slate-400">
             <th className="px-4 py-2.5 sm:px-5">Order</th>
             <th className="px-3 py-2.5">Customer</th>
             <th className="px-3 py-2.5">Process</th>
@@ -331,14 +331,14 @@ function RecentOrders({ orders, onOpenOrder }: { orders: ProductionOrder[]; onOp
           {orders.map((order) => (
             <tr key={order.id} onClick={() => onOpenOrder(order.id)} className="cursor-pointer border-b border-slate-100 transition last:border-0 hover:bg-blue-50/40">
               <td className="px-4 py-3 sm:px-5">
-                <button type="button" onClick={(event) => { event.stopPropagation(); onOpenOrder(order.id); }} className="font-extrabold text-slate-950 hover:text-blue-700">{order.orderNumber}</button>
+                <button type="button" onClick={(event) => { event.stopPropagation(); onOpenOrder(order.id); }} className="font-extrabold text-slate-950 hover:underline">{order.orderNumber}</button>
                 <span className="block truncate text-xs text-slate-500">{order.styleName}</span>
               </td>
               <td className="max-w-40 truncate px-3 py-3 font-semibold text-slate-700">{order.party.name}</td>
               <td className="px-3 py-3"><StatusBadge status={order.status} /><span className="ml-2 text-slate-500">{processShortLabel(currentProcess(order))}</span></td>
               <td className="px-3 py-3 text-right font-bold tabular-nums text-slate-900">{order.orderedQty.toLocaleString('en-IN')}</td>
               <td className="px-3 py-3">
-                <span className="flex items-center gap-2"><span className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-100"><span className="block h-full rounded-full bg-blue-600" style={{ width: `${Math.min(order.summary.progressPercent, 100)}%` }} /></span><span className="font-semibold tabular-nums text-slate-600">{order.summary.progressPercent}%</span></span>
+                <span className="flex items-center gap-2"><span className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-100"><span className="block h-full rounded-full bg-[#2348c8]" style={{ width: `${Math.min(order.summary.progressPercent, 100)}%` }} /></span><span className="font-semibold tabular-nums text-slate-600">{order.summary.progressPercent}%</span></span>
               </td>
               <td className="px-4 py-3 text-right font-semibold text-slate-600 sm:px-5">{order.dueDate ? formatDate(order.dueDate) : '—'}</td>
             </tr>
@@ -368,7 +368,7 @@ export function ProductionBoard({ orders, onOpenOrder }: { orders: ProductionOrd
             const Icon = processIcon(process);
             const pieces = columnOrders.reduce((total, order) => total + order.orderedQty, 0);
             return (
-              <section key={process} aria-label={`${processLabel(process)} column`} className={clsx('flex w-72 shrink-0 flex-col rounded-2xl border p-2.5', columnOrders.length ? 'border-slate-200 bg-slate-100/70' : 'border-dashed border-slate-200 bg-white/60')}>
+              <section key={process} aria-label={`${processLabel(process)} column`} className={clsx('flex w-72 shrink-0 flex-col rounded-2xl border p-2.5', columnOrders.length ? 'border-slate-200 bg-slate-100' : 'border-dashed border-slate-200 bg-white')}>
                 <header className="mb-2 flex items-center justify-between gap-2 px-1.5 py-1">
                   <span className="flex min-w-0 items-center gap-2">
                     <span className={clsx('flex h-7 w-7 shrink-0 items-center justify-center rounded-lg', process === 'DRAFT' ? 'bg-slate-200 text-slate-600' : process === 'DELIVERED' ? 'bg-emerald-50 text-emerald-600' : STAGE_META[process].accent)}><Icon aria-hidden="true" size={14} /></span>
@@ -395,7 +395,7 @@ function BoardCard({ order, onOpen }: { order: ProductionOrder; onOpen: () => vo
   const late = days !== undefined && days < 0;
   const soon = days !== undefined && days >= 0 && days <= 7;
   return (
-    <button type="button" onClick={onOpen} className="w-full rounded-xl border border-slate-200 bg-white p-3 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+    <button type="button" onClick={onOpen} className="w-full rounded-xl border border-slate-200 bg-white p-3 text-left shadow-sm transition hover:border-[#2348c8] hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
       <div className="flex items-start justify-between gap-2">
         <p className="truncate text-xs font-extrabold text-slate-950">{order.orderNumber}</p>
         <span className="shrink-0 text-xs font-bold tabular-nums text-slate-700">{order.orderedQty.toLocaleString('en-IN')} pcs</span>
@@ -403,7 +403,7 @@ function BoardCard({ order, onOpen }: { order: ProductionOrder; onOpen: () => vo
       <p className="mt-1 truncate text-xs font-semibold text-slate-600">{order.party.name}</p>
       <p className="truncate text-xs text-slate-400">{order.styleName}</p>
       <div className="mt-2.5 flex items-center gap-2">
-        <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100"><span className="block h-full rounded-full bg-blue-600" style={{ width: `${Math.min(order.summary.progressPercent, 100)}%` }} /></span>
+        <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100"><span className="block h-full rounded-full bg-[#2348c8]" style={{ width: `${Math.min(order.summary.progressPercent, 100)}%` }} /></span>
         <span className="text-caption font-bold tabular-nums text-slate-500">{order.summary.progressPercent}%</span>
       </div>
       <div className="mt-2 flex items-center justify-between gap-2 text-caption font-semibold">

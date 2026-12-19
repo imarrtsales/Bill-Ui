@@ -1512,7 +1512,7 @@
 .invoiceTable thead th.qtyCol { width: 5.5rem; }
 .invoiceTable thead th.unitCol { width: 6rem; }
 .invoiceTable thead th.priceCol { width: 8rem; }
-.invoiceTable thead th.taxCol { width: 5.5rem; }
+.invoiceTable thead th.taxCol { width: 7.5rem; }
 .invoiceTable thead th.amountCol { width: 9rem; }
 .invoiceTable thead th.addCol { width: 2.75rem; }
 .invoiceTable thead th { padding: 0 8px; font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; }

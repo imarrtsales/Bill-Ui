@@ -1,9 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowDown, ArrowUp, Eye, FileSpreadsheet, FileText, Loader2, Search, Share2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, FileSpreadsheet, FileText, Loader2, Search, Share2 } from 'lucide-react';
 import RowActions, { type RowAction } from '../RowActions';
 import { EmptyState, ErrorState, LoadingState } from '../ContentState';
 import { toast } from '../ToastProvider';
@@ -16,6 +16,7 @@ import { formatCurrency, formatDate } from '@/lib/format';
 import type { Business } from '@/types';
 import styles from './TransactionReport.module.css';
 import { usePageState } from '@/lib/navigation';
+import TypedDateInput from '../TypedDateInput';
 
 /** One row of GET /reports/transactions. */
 type ReportRow = {
@@ -46,7 +47,8 @@ type SortKey = 'date' | 'number' | 'partyName' | 'category' | 'type' | 'total' |
 export const TRANSACTION_REPORT_PRESETS: Record<string, { title: string; kind: string; period: Period }> = {
   all: { title: 'All Transactions', kind: 'ALL', period: 'THIS_MONTH' },
   sale: { title: 'Sale Report', kind: 'SALE', period: 'THIS_MONTH' },
-  purchase: { title: 'Purchase Report', kind: 'PURCHASE', period: 'THIS_MONTH' },
+  // Purchases are less frequent than sales: open on the whole financial year.
+  purchase: { title: 'Purchase Report', kind: 'PURCHASE', period: 'THIS_YEAR' },
   daybook: { title: 'Day Book', kind: 'ALL', period: 'TODAY' },
 };
 
@@ -56,6 +58,8 @@ const KINDS: Array<[string, string]> = [
   ['PURCHASE_ORDER', 'Purchase Order'], ['EXPENSE', 'Expense'], ['OTHER_INCOME', 'Other Income'], ['EMI', 'EMI Paid'], ['LOAN', 'Loan Received'],
   ['CASH_ADJUSTMENT', 'Cash Adjustment'], ['TRANSFER', 'Bank Transfer'],
 ];
+/** Stable empty list: the report for one chosen company does not depend on the company list. */
+const NO_FIRMS: Business[] = [];
 const PAYMENTS: Array<[string, string]> = [['ALL', 'All Payment'], ['cash', 'Cash'], ['bank_transfer', 'Bank'], ['upi', 'UPI'], ['cheque', 'Cheque'], ['card', 'Card'], ['credit', 'Credit (unpaid)'], ['other', 'Other']];
 const PERIODS: Array<[Period, string]> = [['TODAY', 'Today'], ['THIS_WEEK', 'This Week'], ['THIS_MONTH', 'This Month'], ['LAST_MONTH', 'Last Month'], ['THIS_QUARTER', 'This Quarter'], ['THIS_YEAR', 'This Financial Year'], ['CUSTOM', 'Custom']];
 /** Money into the business, for the summary. */
@@ -119,21 +123,33 @@ export default function TransactionReport({ preset = 'all' }: { preset?: string 
   const [error, setError] = useState('');
   const [selected, setSelected] = useState('');
   const [selectedParty, setSelectedParty] = useState('ALL');
+  /** Every customer (party) of the firm(s) shown, so the list includes customers with no transactions too. */
+  const [allParties, setAllParties] = useState<string[]>([]);
+  const [partySearch, setPartySearch] = useState('');
   const [downloadingPdf, setDownloadingPdf] = useState(false);
 
+  // Company names for the rows. Loading for one company does not wait for (or repeat after) this list:
+  // names are filled in when it arrives.
+  const firmsRef = useRef<Business[]>([]);
   useEffect(() => {
-    void getAllPages<Business>('/businesses').then(({ data }) => setFirms(data)).catch(() => undefined);
+    void getAllPages<Business>('/businesses').then(({ data }) => {
+      firmsRef.current = data;
+      setFirms(data);
+      setRows((current) => current.map((row) => row.firmName || !row.firmId ? row : { ...row, firmName: data.find(({ id }) => id === row.firmId)?.name }));
+    }).catch(() => undefined);
     void getAllPages<{ id: string; name: string }>('/inventory/godowns').then(({ data }) => setGodowns(data)).catch(() => undefined);
   }, []);
 
+  const allFirms = firm === 'ALL' ? firms : NO_FIRMS;
   const load = useCallback(async () => {
     if (!dates.from || !dates.to || dates.from > dates.to) return;
     setLoading(true); setError('');
     try {
-      const targets = firm === 'ALL' ? firms.map(({ id, name }) => ({ id, name })) : [{ id: firm, name: firms.find(({ id }) => id === firm)?.name }];
+      const targets = firm === 'ALL' ? allFirms.map(({ id, name }) => ({ id, name })) : [{ id: firm, name: undefined as string | undefined }];
       const results = await Promise.all((targets.length ? targets : [{ id: firm, name: undefined }]).map(async (target) => {
         const { data } = await api.get<ReportRow[]>('/reports/transactions', { params: { from: dates.from, to: dates.to }, headers: target.id && target.id !== 'ALL' ? { 'X-Business-Id': target.id } : undefined });
-        return data.map((row) => ({ ...row, firmId: target.id, firmName: target.name }));
+        const firmName = target.name ?? firmsRef.current.find(({ id }) => id === target.id)?.name;
+        return data.map((row) => ({ ...row, firmId: target.id, firmName }));
       }));
       setRows(results.flat());
     } catch (failure) {
@@ -141,13 +157,32 @@ export default function TransactionReport({ preset = 'all' }: { preset?: string 
     } finally {
       setLoading(false);
     }
-  }, [dates, firm, firms]);
+  }, [dates, firm, allFirms]);
   useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    let active = true;
+    const ids = firm === 'ALL' ? firms.map(({ id }) => id) : [firm];
+    void Promise.all((ids.length ? ids : ['ALL']).map((id) => getAllPages<{ name: string }>('/parties', id && id !== 'ALL' ? { headers: { 'X-Business-Id': id } } : undefined)
+      .then(({ data }) => data.map(({ name }) => name))
+      .catch(() => [] as string[])))
+      .then((lists) => { if (active) setAllParties([...new Set(lists.flat().filter(Boolean))]); });
+    return () => { active = false; };
+  }, [firm, firms]);
 
   const { actionsFor, dialogs } = useTransactionActions(() => void load());
 
   const users = useMemo(() => [...new Map(rows.filter((row) => row.createdById).map((row) => [row.createdById!, row.createdByName ?? 'Unknown'])).entries()], [rows]);
-  const partyList = useMemo(() => { const map = new Map<string, number>(); for (const r of rows) { if (r.partyName) map.set(r.partyName, (map.get(r.partyName) ?? 0) + 1); } return [...map.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => a.name.localeCompare(b.name)); }, [rows]);
+  // Every customer: those with transactions in the period first (with their count), then the rest with 0.
+  const partyList = useMemo(() => {
+    const map = new Map<string, number>(allParties.map((name) => [name, 0]));
+    for (const r of rows) { if (r.partyName) map.set(r.partyName, (map.get(r.partyName) ?? 0) + 1); }
+    return [...map.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => Number(b.count > 0) - Number(a.count > 0) || a.name.localeCompare(b.name));
+  }, [rows, allParties]);
+  const shownParties = useMemo(() => {
+    const term = partySearch.trim().toLowerCase();
+    return term ? partyList.filter(({ name }) => name.toLowerCase().includes(term)) : partyList;
+  }, [partyList, partySearch]);
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     const value = (row: ReportRow, key: SortKey) => (key === 'total' || key === 'paid' || key === 'balance' ? row[key] : key === 'status' ? statusOf(row).label : (row[key] ?? '').toString().toLowerCase());
@@ -277,9 +312,9 @@ export default function TransactionReport({ preset = 'all' }: { preset?: string 
           </select>
           <div className="transaction-report-range">
             <span>Between</span>
-            <input type="date" aria-label="From date" value={dates.from} max={dates.to} onChange={(e) => { setPeriod('CUSTOM'); setDates({ ...dates, from: e.target.value }); }} />
+            <TypedDateInput aria-label="From date" value={dates.from} onChange={(from) => { setPeriod('CUSTOM'); setDates({ ...dates, from }); }} />
             <small>To</small>
-            <input type="date" aria-label="To date" value={dates.to} min={dates.from} onChange={(e) => { setPeriod('CUSTOM'); setDates({ ...dates, to: e.target.value }); }} />
+            <TypedDateInput aria-label="To date" value={dates.to} onChange={(to) => { setPeriod('CUSTOM'); setDates({ ...dates, to }); }} />
           </div>
           <label style={{display:'flex',alignItems:'center',gap:6,height:28,border:'1px solid #cfd6de',borderRadius:20,padding:'0 10px',background:'#fff',flex:1,minWidth:120,maxWidth:200}}>
             <Search size={13} className="text-slate-400" style={{flexShrink:0}}/>
@@ -311,12 +346,19 @@ export default function TransactionReport({ preset = 'all' }: { preset?: string 
 
       <div className={styles.layout}>
         <div className={styles.customers}>
-          <div className={styles.customersHeading}>Customers</div>
-          <button className={styles.customerButton} type="button" onClick={()=>setSelectedParty('ALL')} style={{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'9px 12px',fontSize:'var(--fs-xs)',fontWeight:selectedParty==='ALL'?700:500,background:selectedParty==='ALL'?'#1d4ed8':'transparent',color:selectedParty==='ALL'?'#fff':'#334155',border:'none',cursor:'pointer',textAlign:'left'}}>
+          <div className={styles.customersHeading}>Customers · {partyList.length}</div>
+          {partyList.length > 8 && (
+            <label style={{ position: 'relative', display: 'block', padding: '8px 10px', borderBottom: '1px solid #e9eaf0', flexBasis: '100%' }}>
+              <span className="sr-only">Search customers</span>
+              <Search size={13} className="text-slate-400" style={{ position: 'absolute', left: 19, top: '50%', transform: 'translateY(-50%)' }} aria-hidden="true" />
+              <input type="search" placeholder="Search customers" value={partySearch} onChange={(e) => setPartySearch(e.target.value)} style={{ width: '100%', height: 30, border: '1px solid #cfd6de', borderRadius: 8, padding: '0 8px 0 26px', fontSize: 'var(--fs-xs)', outline: 0, background: '#fff' }} />
+            </label>
+          )}
+          <button className={styles.customerButton} type="button" onClick={()=>setSelectedParty('ALL')} style={{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'9px 12px',fontSize:'var(--fs-xs)',fontWeight:selectedParty==='ALL'?700:500,background:selectedParty==='ALL'?'#eef3ff':'transparent',boxShadow:selectedParty==='ALL'?'inset 3px 0 0 #f5b700':'none',color:'#0f1a3a',border:'none',cursor:'pointer',textAlign:'left'}}>
             <span>All</span><span style={{fontSize:'var(--fs-caption)',fontWeight:700,background:selectedParty==='ALL'?'rgba(255,255,255,0.25)':'#e2e8f0',color:selectedParty==='ALL'?'#fff':'#64748b',borderRadius:999,padding:'1px 6px'}}>{rows.length}</span>
           </button>
-          {partyList.map((p)=>(
-            <button className={styles.customerButton} key={p.name} type="button" onClick={()=>setSelectedParty(p.name===selectedParty?'ALL':p.name)} style={{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'8px 12px',fontSize:'var(--fs-xs)',fontWeight:selectedParty===p.name?700:400,background:selectedParty===p.name?'#1d4ed8':'transparent',color:selectedParty===p.name?'#fff':'#475569',border:'none',cursor:'pointer',textAlign:'left'}}>
+          {shownParties.map((p)=>(
+            <button className={styles.customerButton} key={p.name} type="button" title={p.count ? undefined : 'No transactions in this period'} onClick={()=>setSelectedParty(p.name===selectedParty?'ALL':p.name)} style={{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'8px 12px',fontSize:'var(--fs-xs)',fontWeight:selectedParty===p.name?700:400,background:selectedParty===p.name?'#eef3ff':'transparent',boxShadow:selectedParty===p.name?'inset 3px 0 0 #f5b700':'none',color:'#0f1a3a',opacity:p.count||selectedParty===p.name?1:.6,border:'none',cursor:'pointer',textAlign:'left'}}>
               <span style={{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',flex:1,marginRight:6}}>{p.name}</span>
               <span style={{fontSize:'var(--fs-caption)',fontWeight:700,background:selectedParty===p.name?'rgba(255,255,255,0.25)':'#e2e8f0',color:selectedParty===p.name?'#fff':'#64748b',borderRadius:999,padding:'1px 6px',flexShrink:0}}>{p.count}</span>
             </button>
@@ -363,7 +405,6 @@ export default function TransactionReport({ preset = 'all' }: { preset?: string 
                           <td data-label="STATUS" className={TONE[status.tone]}>{status.label}</td>
                           <td data-label="ACTIONS" className={styles.actions} onClick={(e) => e.stopPropagation()}>
                             <div data-row-actions className="reference-row-actions">
-                              {!row.record && <Link href={href} aria-label={`Open ${row.type} ${row.number}`}><Eye size={14} /></Link>}
                               <RowActions label={`Actions for ${row.type} ${row.number}`} actions={rowActions(row)} />
                             </div>
                           </td>
@@ -372,7 +413,24 @@ export default function TransactionReport({ preset = 'all' }: { preset?: string 
                     })}
                   </tbody>
                 </table>
-                {!displayRows.length && <EmptyState icon={FileSpreadsheet} title="No transactions" description={rows.length ? 'No transactions for this customer in the selected period.' : 'Nothing was recorded in this period. Pick another period above.'} />}
+                {!displayRows.length && (
+                  <>
+                    <EmptyState
+                      icon={FileSpreadsheet}
+                      title={kind === 'ALL' ? 'No transactions' : `No ${KINDS.find(([value]) => value === kind)?.[1].toLowerCase() ?? 'matching'} transactions`}
+                      description={
+                        selectedParty !== 'ALL' && visible.length ? `${selectedParty} has none of these in the selected period.`
+                          : rows.length ? 'Other transactions exist in this period, but none match the filters above.'
+                          : 'Nothing was recorded in this period.'
+                      }
+                    />
+                    {period !== 'THIS_YEAR' && (
+                      <div className="flex justify-center pb-6">
+                        <button type="button" onClick={() => choosePeriod('THIS_YEAR')} className="btn-secondary">Show this financial year</button>
+                      </div>
+                    )}
+                  </>
+                )}
               </div>
             )}
             {!loading && !error && displayRows.length > 0 && (

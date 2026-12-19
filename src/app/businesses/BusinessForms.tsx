@@ -4,7 +4,6 @@ import { type FormEvent, type ReactNode, useState } from "react";
 
 import Modal from "@/components/Modal";
 import { api, getApiError } from "@/lib/api";
-import { useGeneralPreferences } from "@/lib/useGeneralPreferences";
 
 import type { Business, WorkspaceBranch } from "@/types";
 
@@ -20,13 +19,12 @@ export function BusinessFormModal({
 }: {
   /** When provided the modal edits this company instead of creating one. */
   business?: Business;
-  /** New companies inherit this selected logical branch. */
+  /** Optional: left out, the server puts the company in the owner's default workspace. Every company is a primary company. */
   branch?: Pick<WorkspaceBranch, "id" | "name" | "code">;
   onClose: () => void;
   onSaved: (business: Business) => void;
 }) {
   const editing = Boolean(business);
-  const { tinNumber: showTin } = useGeneralPreferences();
 
   const [form, setForm] = useState({
     name: business?.name ?? "",
@@ -63,7 +61,6 @@ export function BusinessFormModal({
       gstin: form.gstRegistered ? form.gstin.trim().toUpperCase() : blank,
       address: text(form.address),
       stateCode: text(form.stateCode),
-      ...(showTin ? { tin: form.tin.trim().toUpperCase() || blank } : {}),
       phone: text(form.phone),
       email: form.email.trim() ? form.email.trim().toLowerCase() : blank,
       ...(!editing && branch
@@ -84,7 +81,7 @@ export function BusinessFormModal({
   }
 
   return (
-    <Modal title={editing ? "Edit sub company" : "Add sub company"} onClose={onClose}>
+    <Modal title={editing ? "Edit company" : "Add company"} onClose={onClose}>
       <form onSubmit={handleSubmit} className="space-y-3.5">
         {error && <ModalError message={error} />}
 
@@ -133,12 +130,6 @@ export function BusinessFormModal({
           </div>
         )}
 
-        {showTin && (
-          <ModalField id="business-tin" label="TIN number">
-            <input id="business-tin" maxLength={20} pattern="[A-Za-z0-9-]{4,20}" title="4-20 letters, numbers, or hyphens" className="input-field uppercase" value={form.tin} onChange={(event) => update("tin", event.target.value.replace(/\s/g, "").toUpperCase())} placeholder="Tax identification number" />
-          </ModalField>
-        )}
-
         <ModalField id="business-address" label="Business address">
           <textarea id="business-address" rows={2} maxLength={1000} className="input-field resize-none" value={form.address} onChange={(event) => update("address", event.target.value)} />
         </ModalField>
@@ -155,13 +146,9 @@ export function BusinessFormModal({
           {form.gstRegistered
             ? "GST invoices will include tax rates and your GSTIN."
             : "Tax will be fixed at 0% and invoices will be marked non-GST."}
-          {!editing && (
-            branch
-              ? ` This becomes a sub company of ${branch.name} (${branch.code}).`
-              : " A Main Branch is created automatically."
-          )}
+          {!editing && " It is a separate company with its own invoices and sales, and shares your parties, items and suppliers."}
         </p>
-        <ModalActions saving={saving} onClose={onClose} label={editing ? "Save changes" : "Create sub company"} busyLabel={editing ? "Saving..." : "Creating..."} />
+        <ModalActions saving={saving} onClose={onClose} label={editing ? "Save changes" : "Create company"} busyLabel={editing ? "Saving..." : "Creating..."} />
       </form>
     </Modal>
   );

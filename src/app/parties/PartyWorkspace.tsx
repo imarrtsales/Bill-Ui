@@ -23,7 +23,6 @@ import {
   IndianRupee,
   Mail,
   MapPin,
-  MessageCircle,
   MessageSquareText,
   Pencil,
   Phone,
@@ -36,13 +35,14 @@ import {
   Users,
   WalletCards,
 } from "lucide-react";
+import WhatsAppIcon from '@/components/icons/WhatsAppIcon';
 
 import type { LucideIcon } from "lucide-react";
 
 import Modal from "@/components/Modal";
 import PartyGroupSelect from '@/components/parties/PartyGroupSelect';
 import AddPartyGroupModal from '@/components/parties/AddPartyGroupModal';
-import ReferenceMaster from "@/components/ReferenceMaster";
+import PartyDetailsView from "@/components/parties/PartyDetailsView";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import RowActions, { type RowAction } from "@/components/RowActions";
 import { EditPaymentModal } from "@/components/sales/PaymentInRegister";
@@ -54,18 +54,19 @@ import {
   LoadingState,
 } from "@/components/ContentState";
 
-import { api, getAllPages, getApiError, getCurrentUser } from "@/lib/api";
+import { api, getAllPages, getApiError, getCached, getCurrentUser } from "@/lib/api";
 import { askPartyPasscode, passcodeHeaders } from "@/lib/partyPasscode";
 import { codeSet, isCodeTaken } from "@/lib/codes";
 
 import { formatCurrency, formatDate } from "@/lib/format";
-import { useGeneralPreferences, usePreferences } from "@/lib/useGeneralPreferences";
+import { printTableNear } from "@/lib/printSheet";
+import { usePreferences } from "@/lib/useGeneralPreferences";
+import { readReturnTo, returnUrl } from "@/lib/returnTo";
 
 import type { Invoice, Party, PartyGroup, PartyLedger, PartyTransaction, PaymentInRecord } from "@/types";
 
 import { EmbeddedFormProvider } from "@/components/EmbeddedFormContext";
 import { toast } from "@/components/ToastProvider";
-import BackButton from '@/components/BackButton';
 import { usePageState } from '@/lib/navigation';
 
 const InvoiceModal = dynamic(() => import("@/components/invoices/InvoiceModal"), { ssr: false });
@@ -112,7 +113,13 @@ export function PartyWorkspace({ partyId }: { partyId?: string }) {
 
   const [search, setSearch] = usePageState('PartyWorkspace.search', "");
   const [groupFilter, setGroupFilter] = useState('');
-  useEffect(() => { setGroupFilter(new URLSearchParams(window.location.search).get('group') ?? ''); }, []);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    setGroupFilter(params.get('group') ?? '');
+    // Opened from another page (e.g. a supplier with no matching party): start with the list searched by that name.
+    const searchParam = params.get('search');
+    if (searchParam) setSearch(searchParam);
+  }, [setSearch]);
 
   const [loading, setLoading] = useState(true);
 
@@ -244,7 +251,7 @@ export function PartyWorkspace({ partyId }: { partyId?: string }) {
   useEffect(() => {
     if (!showGroupBadge) return;
     let active = true;
-    api.get<PartyGroup[]>('/party-groups')
+    getCached<PartyGroup[]>('/party-groups')
       .then(({ data }) => { if (active) setGroupCodes(new Map(data.filter((group) => group.code).map((group) => [group.id, group.code!]))); })
       .catch(() => undefined);
     return () => { active = false; };
@@ -300,6 +307,15 @@ export function PartyWorkspace({ partyId }: { partyId?: string }) {
   /* ====================================================================== */
 
   useEffect(() => { if (!partyId && new URLSearchParams(window.location.search).get('create') === '1') { setEditingParty(null); setFormTab('profile'); setShowForm(true); } }, [partyId]);
+  // Opened from another form's "New customer" (?create=1&returnTo=…): after saving or cancelling, go back there.
+  const returnTo = useRef<string | null>(null);
+  useEffect(() => { returnTo.current = readReturnTo(); }, []);
+  function finishAdding(saved?: Party) {
+    const back = returnTo.current;
+    if (!back) return;
+    returnTo.current = null;
+    router.push(returnUrl(back, 'partyId', saved?.id));
+  }
 
   function openAddParty() {
     setEditingParty(null);
@@ -330,6 +346,19 @@ export function PartyWorkspace({ partyId }: { partyId?: string }) {
 
     setShowForm(true);
   }
+
+  // Opened as /parties/:id?edit=1 (e.g. "Edit" in a report): start the usual edit (passcode, then the form) once.
+  const editFromLink = useRef(false);
+  useEffect(() => {
+    if (editFromLink.current || !partyId || new URLSearchParams(window.location.search).get("edit") !== "1") return;
+    const target = parties.find((entry) => entry.id === partyId);
+    if (!target) return;
+    editFromLink.current = true;
+    window.history.replaceState(null, "", window.location.pathname);
+    void openEditParty(target, "profile");
+    // openEditParty is recreated every render; this runs once, when the party is first loaded.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [partyId, parties]);
 
   function requestDeleteParty(target: Party) {
     if (deletingPartyId || !canDeleteParty) {
@@ -580,7 +609,40 @@ export function PartyWorkspace({ partyId }: { partyId?: string }) {
 
   return (
     <>
-      <ReferenceMaster title="Parties" heading="Party Details" addLabel="Add Party Group" headerActions={<button type="button" className="btn-primary inline-flex items-center gap-2 whitespace-nowrap" onClick={openAddParty}><Plus size={16}/> Add Party</button>} listTools={showGroupBadge ? <div className="px-3 pb-3"><select aria-label="Filter by party group" className="input-field" value={groupFilter} onChange={event=>setGroupFilter(event.target.value)}><option value="">All groups</option><option value="ungrouped">No group</option>{groupFilter && groupFilter !== "ungrouped" && !groupOptions.some(([id])=>id===groupFilter) && <option value={groupFilter}>Selected group (no parties)</option>}{groupOptions.map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></div> : undefined} rows={filteredParties.map(p=>({id:p.id,name:p.name,meta:[p.code,showGroupBadge?p.group:undefined].filter(Boolean).join(' · ')||undefined,value:formatCurrency(Number(p.balanceDue??0))}))} selectedId={visibleId} query={search} onQuery={setSearch} onSelect={id=>{setSelectedId(id);if(id===selectedId)void loadLedger(id);}} onAdd={()=>setShowGroupForm(true)} onEdit={()=>party&&openEditParty(party,"profile")} onDelete={canDeleteParty&&party?()=>requestDeleteParty(party):undefined} loading={loading} error={error} onRetry={()=>void loadParties()} detailLoading={detailLoading} detailError={detailError} name={party?.name} factsLayout="table" facts={[{label:'Party Code',value:party?.code},{label:'GSTIN',value:party?.gstin},{label:'Billing Address',value:party?.billingAddr},{label:'Phone',value:party?.phone}]} headers={['Date','Invoice Number','Type','Amount','Balance','Status','Actions']} transactions={(ledger?.transactions??[]).map(t=>({id:t.id,cells:[formatDate(t.date),t.invoiceId?<Link href={'/invoices/'+t.invoiceId}>{t.number}</Link>:t.number,({PAYMENT_IN:'Payment In',SALE_INVOICE:'Sale Invoice',OPENING_BALANCE:'Opening',CREDIT_NOTE:'Credit Note'} as Record<string,string>)[t.type]??t.type.replaceAll('_',' '),formatCurrency(Math.abs(Number(t.amount))),formatCurrency(Number(t.balance)),<span key="status" className={t.type==='PAYMENT_IN'||t.type==='OPENING_BALANCE'?'reference-status-paid':Number(t.balance)?'reference-status-open':'reference-status-paid'}>{t.type==='PAYMENT_IN'?'Received':t.type==='OPENING_BALANCE'?'Opening':Number(t.balance)?'Unpaid':'Paid'}</span>,<div key="actions" className="reference-row-actions flex justify-end"><RowActions label={`Actions for ${transactionLabel(t)} ${t.number}`} actions={transactionActions(t)}/></div>]}))} onExport={exportTransactions} actions={<div className="flex gap-3"><button type="button" disabled={!hasWhatsApp} aria-label="WhatsApp selected party" onClick={()=>openWhatsApp('Hello '+(party?.name??''))} className="text-emerald-500"><MessageCircle size={18}/></button><button type="button" disabled={!party?.email} aria-label="Email selected party" onClick={openEmail}><Mail size={18}/></button></div>}/>
+      <PartyDetailsView
+        parties={filteredParties}
+        selectedId={visibleId}
+        search={search}
+        onSearch={setSearch}
+        onSelect={(id) => { setSelectedId(id); if (id === selectedId) void loadLedger(id); }}
+        loading={loading}
+        error={error}
+        onRetry={() => void loadParties()}
+        showGroups={showGroupBadge}
+        groupFilter={groupFilter}
+        groupOptions={groupOptions}
+        onGroupFilter={setGroupFilter}
+        groupLabel={groupLabel}
+        party={party && party.id === visibleId ? party : null}
+        ledger={party && party.id === visibleId ? ledger : null}
+        detailLoading={detailLoading}
+        detailError={detailError}
+        onRetryDetail={() => { if (visibleId) void loadLedger(visibleId); }}
+        canDelete={canDeleteParty}
+        deleting={Boolean(party && deletingPartyId === party.id)}
+        hasWhatsApp={hasWhatsApp}
+        onAddParty={openAddParty}
+        onAddGroup={() => setShowGroupForm(true)}
+        onEdit={() => { if (party) void openEditParty(party, "profile"); }}
+        onDelete={() => { if (party) requestDeleteParty(party); }}
+        onAddSale={() => setActiveForm("sale")}
+        onWhatsApp={() => openWhatsApp(`Hello ${party?.name ?? ""},`)}
+        onEmail={openEmail}
+        onSms={openSms}
+        onExport={exportTransactions}
+        transactionActions={transactionActions}
+        transactionLabel={transactionLabel}
+      />
       <div className="reference-legacy-master min-h-screen bg-slate-50/70 p-4 sm:p-6">
         {partyId ? (
           /* ================================================================ */
@@ -611,7 +673,6 @@ export function PartyWorkspace({ partyId }: { partyId?: string }) {
                 <div className="pointer-events-none absolute -right-20 -top-20 h-52 w-52 rounded-full bg-blue-200/40 blur-3xl" />
 
                 <div className="relative px-5 py-5">
-                  <BackButton fallback="/parties/details" className="mb-3" />
 
                   <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                     <div className="min-w-0 flex-1">
@@ -710,7 +771,7 @@ export function PartyWorkspace({ partyId }: { partyId?: string }) {
                         onClick={() => openWhatsApp(`Hello ${party.name},`)}
                         tone="emerald"
                       >
-                        <MessageCircle size={13} />
+                        <WhatsAppIcon size={13} />
                       </ContactAction>
                     </div>
                   </div>
@@ -805,7 +866,7 @@ export function PartyWorkspace({ partyId }: { partyId?: string }) {
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() => window.print()}
+                      onClick={(event) => void printTableNear(event.currentTarget, 'Party Statement', [['Party', party?.name], ['Phone', party?.phone], ['GSTIN', party?.gstin]])}
                       aria-label="Print transactions"
                       className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-all hover:border-blue-200 hover:bg-blue-50 hover:text-blue-600"
                     >
@@ -1056,11 +1117,12 @@ export function PartyWorkspace({ partyId }: { partyId?: string }) {
           passcode={editingParty ? editPasscode : null}
           takenCodes={codeSet(parties, editingParty?.id)}
           initialTab={formTab}
-          onClose={() => setShowForm(false)}
-          onSaved={(_saved, keepOpen) => {
+          onClose={() => { setShowForm(false); if (!editingParty) finishAdding(); }}
+          onSaved={(saved, keepOpen) => {
             setShowForm(Boolean(keepOpen));
 
             void loadParties();
+            if (!editingParty && !keepOpen) finishAdding(saved);
           }}
         />
       )}
@@ -1867,7 +1929,7 @@ function createForm(party: Party | null): PartyFormState {
 /* PARTY FORM                                                                 */
 /* ========================================================================== */
 
-function PartyFormModal({
+export function PartyFormModal({
   party,
   passcode,
   takenCodes,
@@ -1888,7 +1950,6 @@ function PartyFormModal({
 
   onSaved: (party: Party, keepOpen?: boolean) => void;
 }) {
-  const { tinNumber: showTin } = useGeneralPreferences();
   const { openingBalance: showOpening, partyCategories: showCategories } = usePreferences("party");
 
   // All fields show on one page. Opening via "Edit opening balance" brings the Credit & Balance section into view.
@@ -1992,7 +2053,6 @@ function PartyFormModal({
         gstin: registered ? form.gstin.trim().toUpperCase() : undefined,
 
         // An empty value clears an existing TIN when editing; nothing is sent when the setting is off.
-        ...(showTin ? { tin: form.tin.trim().toUpperCase() || (party ? "" : undefined) } : {}),
 
         billingAddr: form.billingAddr.trim() || undefined,
 
@@ -2036,7 +2096,7 @@ function PartyFormModal({
   {error&&<p role="alert" className="my-3 text-red-600">{error}</p>}
   {codeTaken&&<p role="alert" className="my-3 text-red-600">Party code {form.code.trim()} already exists. Close this form and open it again to get a new code.</p>}
   <div className="reference-party-basics">{partyInput('name','Party Name *')}{partyInput('billingName','Billing Name')}{partyInput('phone','Phone Number','tel')}{showCategories&&<div className="reference-party-group-field"><FormField label="Party Group"><PartyGroupSelect value={form.groupId} legacyName={form.group} onChange={(groupId,group)=>setForm(current=>({...current,groupId,group}))} addLabel="+ New Group" addHref="/parties/groups"/></FormField></div>}</div>
-  <section className="reference-party-section" aria-labelledby="party-section-address"><h3 id="party-section-address">GST & Address</h3><div className="reference-party-grid"><FormField label="GSTIN"><input className="input-field" value={form.gstin} maxLength={15} onChange={e=>setForm({...form,gstin:e.target.value.toUpperCase(),gstType:e.target.value?'REGISTERED_REGULAR':'UNREGISTERED'})} placeholder="GSTIN"/></FormField><FormField label="GST Type"><select className="input-field" value={form.gstType} onChange={e=>setForm({...form,gstType:e.target.value as PartyFormState['gstType']})}><option value="UNREGISTERED">Unregistered / Consumer</option><option value="REGISTERED_REGULAR">Registered Business - Regular</option><option value="REGISTERED_COMPOSITION">Registered Business - Composition</option><option value="CONSUMER">Consumer</option><option value="OVERSEAS">Overseas</option><option value="SEZ">Special Economic Zone</option></select></FormField>{partyInput('email','Email ID','email')}{showTin&&partyInput('tin','TIN')}</div><div className="reference-party-addresses"><FormField label="Billing Address"><textarea className="input-field" rows={2} value={form.billingAddr} onChange={e=>setForm({...form,billingAddr:e.target.value})} placeholder="Billing Address"/></FormField><FormField label="Shipping Address" action={<button type="button" className="text-blue-600 text-xs font-semibold" onClick={()=>setForm({...form,shippingAddr:form.billingAddr})}>Use billing address</button>}><textarea className="input-field" rows={2} value={form.shippingAddr} onChange={e=>setForm({...form,shippingAddr:e.target.value})} placeholder="Add Shipping Address"/></FormField></div></section>
+  <section className="reference-party-section" aria-labelledby="party-section-address"><h3 id="party-section-address">GST & Address</h3><div className="reference-party-grid"><FormField label="GSTIN"><input className="input-field" value={form.gstin} maxLength={15} onChange={e=>setForm({...form,gstin:e.target.value.toUpperCase(),gstType:e.target.value?'REGISTERED_REGULAR':'UNREGISTERED'})} placeholder="GSTIN"/></FormField><FormField label="GST Type"><select className="input-field" value={form.gstType} onChange={e=>setForm({...form,gstType:e.target.value as PartyFormState['gstType']})}><option value="UNREGISTERED">Unregistered / Consumer</option><option value="REGISTERED_REGULAR">Registered Business - Regular</option><option value="REGISTERED_COMPOSITION">Registered Business - Composition</option><option value="CONSUMER">Consumer</option><option value="OVERSEAS">Overseas</option><option value="SEZ">Special Economic Zone</option></select></FormField>{partyInput('email','Email ID','email')}</div><div className="reference-party-addresses"><FormField label="Billing Address"><textarea className="input-field" rows={2} value={form.billingAddr} onChange={e=>setForm({...form,billingAddr:e.target.value})} placeholder="Billing Address"/></FormField><FormField label="Shipping Address" action={<button type="button" className="text-blue-600 text-xs font-semibold" onClick={()=>setForm({...form,shippingAddr:form.billingAddr})}>Use billing address</button>}><textarea className="input-field" rows={2} value={form.shippingAddr} onChange={e=>setForm({...form,shippingAddr:e.target.value})} placeholder="Add Shipping Address"/></FormField></div></section>
   <section ref={creditSectionRef} className="reference-party-section" aria-labelledby="party-section-credit"><h3 id="party-section-credit">Credit & Balance</h3><div className="reference-party-grid">{showOpening&&<><FormField label="Opening Balance"><div className="reference-rupee-input"><span aria-hidden="true">₹</span><input className="input-field" type="number" inputMode="decimal" min="0" step="any" aria-label="Opening Balance in rupees" value={form.openingBalance} onChange={e=>setForm({...form,openingBalance:e.target.value})}/></div></FormField><FormField label="Balance Type"><select className="input-field" value={form.openingBalanceType} onChange={e=>setForm({...form,openingBalanceType:e.target.value as PartyFormState['openingBalanceType']})}><option value="RECEIVABLE">To Receive</option><option value="PAYABLE">To Pay</option></select></FormField></>}<FormField label="Credit Limit" action={<span className="text-xs text-slate-500">0 = no limit</span>}><div className="reference-rupee-input"><span aria-hidden="true">₹</span><input className="input-field" type="number" inputMode="decimal" min="0" step="any" aria-label="Credit Limit in rupees" placeholder="No Limit" value={form.creditLimit} onChange={e=>setForm({...form,creditLimit:e.target.value})}/></div></FormField></div></section>
   <footer className="reference-form-footer"><button type="button" disabled={saving} onClick={onClose} className="btn-secondary">Cancel</button><button type="submit" value="new" disabled={saving||codeTaken||generatingCode} className="btn-secondary">Save & New</button><button type="submit" disabled={saving||codeTaken||generatingCode} className="btn-primary min-w-28">{saving?'Saving...':'Save'}</button></footer></form></Modal>;
 }

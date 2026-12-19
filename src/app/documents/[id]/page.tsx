@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { usePagePrint } from '@/lib/usePagePrint';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import {
@@ -11,13 +12,13 @@ import {
   FileCheck2,
   Loader2,
   Mail,
-  MessageCircle,
   Printer,
   RotateCcw,
   Send,
   Share2,
   XCircle,
 } from 'lucide-react';
+import WhatsAppIcon from '@/components/icons/WhatsAppIcon';
 import PageHeader from '@/components/PageHeader';
 import DocumentConversionDialog from '@/components/documents/DocumentConversionDialog';
 import { conversionOptions, conversionReversal } from '@/lib/document-conversion';
@@ -33,7 +34,6 @@ import { roundOffAmount } from '@/components/invoices/invoiceTotals';
 import { getPreferences, normalizePreferences } from '@/lib/preferences';
 import { renderMessage, whatsappLink } from '@/lib/messageTemplates';
 import type { BusinessDocument, BusinessDocumentStatus } from '@/types';
-import BackButton from '@/components/BackButton';
 
 export default function DocumentDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -172,6 +172,9 @@ export default function DocumentDetailPage() {
   }
 
 
+  // The toolbar's Print prints this document, the same as its own Print button.
+  usePagePrint(document ? () => void printPdf() : null);
+
   if (loading) return <><div className="card"><LoadingState label="Loading document..." /></div></>;
   if (!document || error && !document) return <><div className="card"><ErrorState message={error || 'Document not found.'} onRetry={loadDocument} /></div></>;
 
@@ -185,7 +188,7 @@ export default function DocumentDetailPage() {
       <PageHeader
         title={document.documentNumber}
         description={`${config.label} · ${party?.name || 'No party'} · Created ${formatDate(document.createdAt)}`}
-        action={<div className="flex flex-wrap items-center justify-end gap-2"><BackButton fallback="/documents" /><button type="button" onClick={() => void downloadPdf()} disabled={Boolean(busy)} className="btn-primary inline-flex items-center gap-2">{busy === 'download' ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} PDF</button></div>}
+        action={<div className="flex flex-wrap items-center justify-end gap-2"><button type="button" onClick={() => void downloadPdf()} disabled={Boolean(busy)} className="btn-primary inline-flex items-center gap-2">{busy === 'download' ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} PDF</button></div>}
       />
       {(canConvert || reversal) && (
         <section className="card mb-4 p-4">
@@ -202,7 +205,7 @@ export default function DocumentDetailPage() {
       {offerShare && document.party && (
         <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
           <span className="font-semibold">{config.label} saved. Share it with {document.party.name} on WhatsApp?</span>
-          <span className="flex gap-2"><button type="button" onClick={() => { shareWhatsApp(); setOfferShare(false); }} className="btn-secondary inline-flex items-center gap-2 text-emerald-700"><MessageCircle aria-hidden="true" size={15} /> Share on WhatsApp</button><button type="button" onClick={() => setOfferShare(false)} className="btn-secondary">Not now</button></span>
+          <span className="flex gap-2"><button type="button" onClick={() => { shareWhatsApp(); setOfferShare(false); }} className="btn-secondary inline-flex items-center gap-2 text-emerald-700"><WhatsAppIcon aria-hidden="true" size={15} /> Share on WhatsApp</button><button type="button" onClick={() => setOfferShare(false)} className="btn-secondary">Not now</button></span>
         </div>
       )}
 
@@ -255,7 +258,7 @@ export default function DocumentDetailPage() {
         </article>
 
         <aside className="space-y-4 xl:sticky xl:top-6 xl:self-start">
-          <section className="card p-4"><h2 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-400">Share and export</h2><div className="grid grid-cols-2 gap-2"><ActionButton icon={MessageCircle} label="WhatsApp" onClick={shareWhatsApp} tone="text-emerald-700 bg-emerald-50 hover:bg-emerald-100" /><ActionButton icon={Mail} label="Email" onClick={shareEmail} tone="text-blue-700 bg-blue-50 hover:bg-blue-100" /><ActionButton icon={Share2} label="Share PDF" loading={busy === 'share'} onClick={() => void nativeShare()} tone="text-indigo-700 bg-indigo-50 hover:bg-indigo-100" /><ActionButton icon={Printer} label="Print" loading={busy === 'print'} onClick={() => void printPdf()} tone="text-slate-700 bg-slate-100 hover:bg-slate-200" /><ActionButton icon={Download} label="Download" loading={busy === 'download'} onClick={() => void downloadPdf()} tone="text-violet-700 bg-violet-50 hover:bg-violet-100" /><ActionButton icon={copied ? CheckCircle2 : Copy} label={copied ? 'Copied' : 'Copy details'} onClick={() => void copySummary()} tone="text-amber-700 bg-amber-50 hover:bg-amber-100" /></div></section>
+          <section className="card p-4"><h2 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-400">Share and export</h2><div className="grid grid-cols-2 gap-2"><ActionButton icon={WhatsAppIcon} label="WhatsApp" onClick={shareWhatsApp} tone="text-emerald-700 bg-emerald-50 hover:bg-emerald-100" /><ActionButton icon={Mail} label="Email" onClick={shareEmail} tone="text-blue-700 bg-blue-50 hover:bg-blue-100" /><ActionButton icon={Share2} label="Share PDF" loading={busy === 'share'} onClick={() => void nativeShare()} tone="text-indigo-700 bg-indigo-50 hover:bg-indigo-100" /><ActionButton icon={Printer} label="Print" loading={busy === 'print'} onClick={() => void printPdf()} tone="text-slate-700 bg-slate-100 hover:bg-slate-200" /><ActionButton icon={Download} label="Download" loading={busy === 'download'} onClick={() => void downloadPdf()} tone="text-violet-700 bg-violet-50 hover:bg-violet-100" /><ActionButton icon={copied ? CheckCircle2 : Copy} label={copied ? 'Copied' : 'Copy details'} onClick={() => void copySummary()} tone="text-amber-700 bg-amber-50 hover:bg-amber-100" /></div></section>
 
           {!['CONVERTED', 'CANCELLED'].includes(document.status) && <section className="card p-4"><h2 className="text-xs font-bold uppercase tracking-wider text-slate-400">Workflow status</h2><div className="mt-3 space-y-2">{document.status === 'DRAFT' && <button type="button" onClick={() => void changeStatus('ISSUED')} disabled={Boolean(busy)} className="btn-primary flex w-full items-center justify-center gap-2"><Send size={15} /> Mark as issued</button>}{document.status === 'ISSUED' && <><button type="button" onClick={() => void changeStatus('ACCEPTED')} disabled={Boolean(busy)} className="btn-secondary flex w-full items-center justify-center gap-2 text-emerald-700"><FileCheck2 size={15} /> Mark accepted</button><button type="button" onClick={() => void changeStatus('REJECTED')} disabled={Boolean(busy)} className="btn-secondary flex w-full items-center justify-center gap-2 text-red-600"><XCircle size={15} /> Mark rejected</button></>}<button type="button" onClick={() => void changeStatus('CANCELLED')} disabled={Boolean(busy)} className="w-full rounded-lg px-3 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-50">Cancel document</button></div></section>}
         </aside>
@@ -270,6 +273,6 @@ function Info({ label, value }: { label: string; value: string }) {
   return <div><p className="text-caption font-bold uppercase tracking-wider text-slate-400">{label}</p><p className="mt-1 text-xs font-semibold text-slate-700">{value}</p></div>;
 }
 
-function ActionButton({ icon: Icon, label, onClick, tone, loading = false }: { icon: typeof Download; label: string; onClick: () => void; tone: string; loading?: boolean }) {
+function ActionButton({ icon: Icon, label, onClick, tone, loading = false }: { icon: typeof Download | typeof WhatsAppIcon; label: string; onClick: () => void; tone: string; loading?: boolean }) {
   return <button type="button" disabled={loading} onClick={onClick} className={`flex min-h-20 flex-col items-center justify-center gap-2 rounded-xl text-xs font-semibold transition disabled:opacity-60 ${tone}`}>{loading ? <Loader2 size={18} className="animate-spin" /> : <Icon size={18} />}{label}</button>;
 }

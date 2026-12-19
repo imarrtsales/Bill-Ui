@@ -18,9 +18,13 @@ export const api = axios.create({
   headers: { 'Content-Type': 'application/json' },
 });
 
-const PAGE_CACHE_TTL_MS = 15_000;
-const pageCache = new Map<string, { expiresAt: number; response: AxiosResponse<unknown[]> }>();
-const pageRequests = new Map<string, Promise<AxiosResponse<unknown[]>>>();
+// Any create/update/delete made through `api` clears this cache at once (see the
+// response interceptor), so the TTL only limits how stale another user's changes
+// can look. A longer TTL saves round trips and the backend's per-minute request budget.
+// 5 minutes (raised from 1 at the owner's request, 2026-12-19): going back to a page within that time reuses its data.
+const PAGE_CACHE_TTL_MS = 5 * 60_000;
+const pageCache = new Map<string, { expiresAt: number; response: AxiosResponse<unknown> }>();
+const pageRequests = new Map<string, Promise<AxiosResponse<unknown>>>();
 let pageCacheVersion = 0;
 const recordBranches = new Map<string,string>();
 function operationalRecord(url:string) { return url.match(/^\/(invoices|documents|production-orders|purchase-orders|expenses)\/([^/?]+)(?:[/?]|$)/); }
@@ -69,6 +73,11 @@ function getPageCacheKey(url: string, config: AxiosRequestConfig) {
   return `${businessId}:${branchId}:${url}:${JSON.stringify(config.params ?? {})}`;
 }
 
+/** Goes up whenever cached data is dropped, e.g. after any save; lets callers tell an older request from a newer one. */
+export function apiCacheVersion() {
+  return pageCacheVersion;
+}
+
 export function clearApiCache() {
   pageCacheVersion += 1;
   pageCache.clear();
@@ -79,60 +88,103 @@ export async function getAllPages<T>(
   url: string,
   config: AxiosRequestConfig = {},
 ): Promise<AxiosResponse<T[]>> {
-  if (config.signal) return collectAllPages<T>(api, url, config);
+  // A caller's AbortSignal only stops that caller waiting. The shared request keeps
+  // running so other screens reuse it and its result is cached.
+  const { signal, ...sharedConfig } = config;
+  const shared = getShared<T[]>(getPageCacheKey(url, sharedConfig), () => collectAllPages<T>(api, url, sharedConfig));
+  return signal ? abortable(shared, signal) : shared;
+}
 
-  const key = getPageCacheKey(url, config);
+/**
+ * One GET (no paging) shared and cached the same way as getAllPages: for small lists the server sends whole, such as
+ * party groups. Screens that ask for it at the same time share one request, and any save clears it.
+ */
+export async function getCached<T>(url: string, config: AxiosRequestConfig = {}): Promise<AxiosResponse<T>> {
+  const { signal, ...sharedConfig } = config;
+  const shared = getShared<T>(`get:${getPageCacheKey(url, sharedConfig)}`, () => api.get<T>(url, sharedConfig));
+  return signal ? abortable(shared, signal) : shared;
+}
+
+function abortable<T>(promise: Promise<T>, signal: NonNullable<AxiosRequestConfig['signal']>): Promise<T> {
+  if (signal.aborted) return Promise.reject(new axios.CanceledError());
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new axios.CanceledError());
+    signal.addEventListener?.('abort', onAbort);
+    promise.then(resolve, reject).finally(() => signal.removeEventListener?.('abort', onAbort));
+  });
+}
+
+function getShared<R>(key: string, load: () => Promise<AxiosResponse<R>>): Promise<AxiosResponse<R>> {
   const cached = pageCache.get(key);
-  if (cached && cached.expiresAt > Date.now()) return cached.response as AxiosResponse<T[]>;
+  if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.response as AxiosResponse<R>);
   if (cached) pageCache.delete(key);
 
   const existing = pageRequests.get(key);
-  if (existing) return existing as Promise<AxiosResponse<T[]>>;
+  if (existing) return existing as Promise<AxiosResponse<R>>;
 
   const requestVersion = pageCacheVersion;
-  const request = collectAllPages<T>(api, url, config)
+  const request = load()
     .then((response) => {
       if (requestVersion === pageCacheVersion) {
         pageCache.set(key, {
           expiresAt: Date.now() + PAGE_CACHE_TTL_MS,
-          response: response as AxiosResponse<unknown[]>,
+          response: response as AxiosResponse<unknown>,
         });
       }
       return response;
     })
     .finally(() => { if (pageRequests.get(key) === request) pageRequests.delete(key); });
 
-  pageRequests.set(key, request as Promise<AxiosResponse<unknown[]>>);
+  pageRequests.set(key, request as Promise<AxiosResponse<unknown>>);
   return request;
 }
 
-async function collectAllPages<T>(
-  client: AxiosInstance,
+/** The backend's largest page. */
+const PAGE_LIMIT = 100;
+
+/**
+ * Reads every page of a list. The first page comes alone; while pages come back full, the next two are asked for
+ * together, so a long list needs about half the round trips of one page at a time (2,000 records: 11 waits, not 21).
+ * The backend sends no total, so the second page of the last pair can be one empty request past the end; lists that
+ * fit in one page cost exactly what they did.
+ */
+export async function collectAllPages<T>(
+  client: Pick<AxiosInstance, 'get'>,
   url: string,
   config: AxiosRequestConfig = {},
 ): Promise<AxiosResponse<T[]>> {
-  const limit = 100;
-  let offset = 0;
-  let firstResponse: AxiosResponse<T[]> | undefined;
+  const pageAt = (offset: number) => client.get<T[]>(url, { ...config, params: { ...config.params, limit: PAGE_LIMIT, offset } });
   const records: T[] = [];
   let previousPage: string | undefined;
-
-  do {
-    const response = await client.get<T[]>(url, {
-      ...config,
-      params: { ...config.params, limit, offset },
-    });
+  // Adds one page in order; false once the list has ended.
+  const take = (response: AxiosResponse<T[]>) => {
     if (!Array.isArray(response.data)) throw new Error('The server returned an invalid paginated response');
-    const fingerprint = JSON.stringify(response.data);
+    // Cheap guard against a server that ignores `offset`: compare the edge records'
+    // ids instead of serialising every page (which was slow for long lists).
+    const fingerprint = pageFingerprint(response.data);
     if (response.data.length && fingerprint === previousPage) throw new Error('The server did not advance to the next page');
     previousPage = fingerprint;
-    firstResponse ??= response;
     records.push(...response.data);
-    offset += response.data.length;
-    if (response.data.length < limit) break;
-  } while (true);
+    return response.data.length === PAGE_LIMIT;
+  };
 
-  return { ...firstResponse!, data: records };
+  const firstResponse = await pageAt(0);
+  let more = take(firstResponse);
+  while (more) {
+    const offset = records.length;
+    const [next, after] = await Promise.all([pageAt(offset), pageAt(offset + PAGE_LIMIT)]);
+    more = take(next) && take(after);
+  }
+
+  return { ...firstResponse, data: records };
+}
+
+function pageFingerprint(page: unknown[]) {
+  const edge = (record: unknown) => {
+    if (record && typeof record === 'object' && 'id' in record) return String((record as { id: unknown }).id);
+    return JSON.stringify(record);
+  };
+  return page.length ? `${page.length}:${edge(page[0])}:${edge(page[page.length - 1])}` : '';
 }
 
 const refreshClient = axios.create({
@@ -151,7 +203,10 @@ const sessionClient = axios.create({
 
 type RetryableRequestConfig = InternalAxiosRequestConfig & { _retry?: boolean; _authGeneration?: number };
 
-const SESSION_CACHE_TTL_MS = 30_000;
+// Login, logout and MFA changes call resetSession(), and an expired or revoked
+// session still gets a 401 from the API, so this only skips repeat /auth/me checks
+// that otherwise run before the first request every half minute.
+const SESSION_CACHE_TTL_MS = 5 * 60_000;
 let sessionUser: SessionUser | null = null;
 let sessionValidUntil = 0;
 let sessionVersion = 0;
@@ -357,11 +412,11 @@ api.interceptors.response.use(
       error.response?.status === 403 &&
       error.response?.data?.message === 'Authenticator MFA is required for billing access' &&
       typeof window !== 'undefined' &&
-      window.location.pathname !== '/security'
+      window.location.pathname !== '/settings/security'
     ) {
       const currentUser = await getCurrentUser().catch(() => null);
       if (currentUser?.mfaEnabled && !currentUser.mfaVerified) {
-        window.location.href = '/security';
+        window.location.href = '/settings/security';
       }
     }
 

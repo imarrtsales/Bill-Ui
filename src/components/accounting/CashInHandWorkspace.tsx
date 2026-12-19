@@ -102,7 +102,7 @@ export default function CashInHandWorkspace() {
           <strong className={`text-lg ${balance < 0 ? 'text-rose-600' : 'text-emerald-600'}`} aria-label={`Cash in hand ${formatCurrency(balance)}`}>{formatCurrency(balance)}</strong>
         </div>
         {canWrite && (
-          <button type="button" onClick={() => setAdjusting(true)} className="inline-flex items-center gap-2 rounded-full bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-rose-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-600">
+          <button type="button" onClick={() => setAdjusting(true)} className="btn-primary inline-flex items-center gap-2 whitespace-nowrap">
             <SlidersHorizontal size={16} /> Adjust Cash
           </button>
         )}
