@@ -12,7 +12,8 @@ type Place = { left: number; width: number; top?: number; bottom?: number };
  * their stock; picking one sets the line's batch. Text that is not one of the item's batches is kept
  * as a plain lot no., as before.
  */
-export default function BatchSelect({ item, value, ariaLabel, className, onChange }: {
+export default function BatchSelect({ id, item, value, ariaLabel, className, onChange }: {
+  id?: string;
   item?: Item;
   value: string;
   ariaLabel: string;
@@ -82,6 +83,7 @@ export default function BatchSelect({ item, value, ariaLabel, className, onChang
     <>
       <input
         ref={inputRef}
+        id={id}
         aria-label={ariaLabel}
         role="combobox"
         aria-expanded={showCard}

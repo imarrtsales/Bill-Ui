@@ -4,6 +4,18 @@ const nextConfig = {
   distDir: process.env.NEXT_DIST_DIR || '.next',
   poweredByHeader: false,
 
+  // Dev only. Next normally keeps just the last 5 pages compiled and drops a page unused for 60 s, so going back to it
+  // shows "Compiling..." again. Keep every compiled page for the session instead (scripts/dev.mjs compiles them all).
+  onDemandEntries: { maxInactiveAge: 8 * 60 * 60 * 1000, pagesBufferLength: 200 },
+
+  webpack(config) {
+    // jsPDF lazy-loads html2canvas, canvg (which pulls in core-js) and DOMPurify only for doc.html() and SVG drawing.
+    // The app's PDFs (reports, production confirmations) use neither, so skip compiling those packages:
+    // hundreds of modules fewer on every page that can make a PDF, in dev and in the production build.
+    config.resolve.alias = { ...config.resolve.alias, html2canvas: false, canvg: false, dompurify: false };
+    return config;
+  },
+
   // Security headers at the edge, in addition to backend helmet()
   async headers() {
     return [

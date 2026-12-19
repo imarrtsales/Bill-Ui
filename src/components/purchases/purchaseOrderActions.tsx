@@ -7,6 +7,7 @@ import { toast } from '@/components/ToastProvider';
 import type { RowAction } from '@/components/RowActions';
 import { api, getApiError, getCurrentUser } from '@/lib/api';
 import { formatCurrency, formatDate } from '@/lib/format';
+import { loadPrintBusiness, printSheetHtml, sheetBlock, sheetTable } from '@/lib/printSheet';
 import { whatsappLink } from '@/lib/messageTemplates';
 import type { BusinessDocument, PurchaseOrder, PurchaseOrderStatus } from '@/types';
 
@@ -19,28 +20,38 @@ function orderMessage(order: PurchaseOrder) {
   return `Purchase order ${order.orderNumber} dated ${formatDate(order.orderDate)}\n${order.items.map((item) => `• ${item.description} × ${Number(item.quantity)} ${item.unit}`).join('\n')}\nTotal: ${formatCurrency(order.grandTotal)}${order.expectedDeliveryDate ? `\nDeliver by: ${formatDate(order.expectedDeliveryDate)}` : ''}`;
 }
 
-/** Prints the order through a hidden frame, so the page itself is untouched. */
+/** Prints the order through a hidden frame, laid out like a printed invoice (same title bar and company header from Settings → Print). */
 export function printPurchaseOrder(order: PurchaseOrder) {
-  const rows = order.items.map((item, index) => `<tr><td>${index + 1}</td><td>${escape(item.description)}</td><td class="n">${escape(Number(item.quantity))} ${escape(item.unit)}</td><td class="n">${escape(Number(item.unitPrice).toFixed(2))}</td><td class="n">${escape(Number(item.taxRate))}%</td><td class="n">${escape(Number(item.lineTotal).toFixed(2))}</td></tr>`).join('');
-  const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escape(order.orderNumber)}</title><style>body{font-family:Arial,sans-serif;color:#172033;font-size:12px;margin:24px}h1{font-size:20px;margin:0}.muted{color:#55607a}.grid{display:flex;justify-content:space-between;gap:24px;margin:16px 0}table{width:100%;border-collapse:collapse;margin-top:8px}th,td{border:1px solid #ccd3dc;padding:6px 8px;text-align:left}th{background:#eef3f8}.n{text-align:right}.totals{margin-left:auto;width:260px;margin-top:12px}.totals div{display:flex;justify-content:space-between;padding:3px 0}.grand{font-weight:700;font-size:14px;border-top:1px solid #ccd3dc}</style></head><body>
-<h1>Purchase Order</h1><p class="muted">${escape(order.orderNumber)} · ${escape(order.status.replaceAll('_', ' '))}</p>
-<div class="grid"><div><strong>Supplier</strong><br>${escape(order.supplier.name)}${order.supplier.phone ? `<br>${escape(order.supplier.phone)}` : ''}${order.supplier.gstin ? `<br>GSTIN: ${escape(order.supplier.gstin)}` : ''}</div>
-<div><strong>Order date:</strong> ${escape(formatDate(order.orderDate))}${order.expectedDeliveryDate ? `<br><strong>Expected delivery:</strong> ${escape(formatDate(order.expectedDeliveryDate))}` : ''}${order.paymentTerms ? `<br><strong>Payment terms:</strong> ${escape(order.paymentTerms)}` : ''}</div></div>
-<table><thead><tr><th>#</th><th>Item</th><th class="n">Qty</th><th class="n">Price</th><th class="n">Tax</th><th class="n">Amount</th></tr></thead><tbody>${rows}</tbody></table>
-<div class="totals"><div><span>Subtotal</span><span>${escape(formatCurrency(order.subTotal))}</span></div><div><span>Tax</span><span>${escape(formatCurrency(order.taxTotal))}</span></div>${Number(order.discount) ? `<div><span>Discount</span><span>- ${escape(formatCurrency(order.discount))}</span></div>` : ''}<div class="grand"><span>Total</span><span>${escape(formatCurrency(order.grandTotal))}</span></div></div>
-${order.deliveryLocation ? `<p><strong>Deliver to:</strong> ${escape(order.deliveryLocation)}</p>` : ''}${order.notes ? `<p><strong>Notes:</strong> ${escape(order.notes)}</p>` : ''}</body></html>`;
-  const frame = document.createElement('iframe');
-  frame.setAttribute('aria-hidden', 'true');
-  frame.style.cssText = 'position:fixed;width:0;height:0;border:0;right:0;bottom:0';
-  document.body.appendChild(frame);
-  const doc = frame.contentDocument;
-  if (!doc || !frame.contentWindow) return frame.remove();
-  doc.open();
-  doc.write(html);
-  doc.close();
-  frame.contentWindow.focus();
-  frame.contentWindow.print();
-  window.setTimeout(() => frame.remove(), 1000);
+  void loadPrintBusiness().then((business) => {
+    const supplier = sheetBlock('Supplier:', [
+      ['', order.supplier.name],
+      ['Contact No.', order.supplier.phone],
+      ['GSTIN', order.supplier.gstin],
+    ]);
+    const details = sheetBlock('Order Details:', [
+      ['Order No.', order.orderNumber],
+      ['Date', formatDate(order.orderDate)],
+      ['Status', order.status.replaceAll('_', ' ')],
+      ['Expected delivery', order.expectedDeliveryDate ? formatDate(order.expectedDeliveryDate) : ''],
+      ['Payment terms', order.paymentTerms],
+    ]);
+    const items = sheetTable(
+      ['#', 'Item', 'Qty', 'Price', 'Tax', 'Amount'],
+      order.items.map((item, index) => ({ cells: [index + 1, item.description, `${Number(item.quantity)} ${item.unit}`, Number(item.unitPrice).toFixed(2), `${Number(item.taxRate)}%`, Number(item.lineTotal).toFixed(2)] })),
+      [2, 3, 4, 5],
+    );
+    const totals = sheetTable(['Summary', 'Amount'], [
+      { cells: ['Subtotal', formatCurrency(order.subTotal)] },
+      { cells: ['Tax', formatCurrency(order.taxTotal)] },
+      ...(Number(order.discount) ? [{ cells: ['Discount', `- ${formatCurrency(order.discount)}`] }] : []),
+      { cells: ['Total', formatCurrency(order.grandTotal)], strong: true },
+    ], [1]);
+    const notes = [
+      order.deliveryLocation ? `<p class="note">Deliver to: <b>${escape(order.deliveryLocation)}</b></p>` : '',
+      order.notes ? `<p class="note">Notes: ${escape(order.notes)}</p>` : '',
+    ].join('');
+    printSheetHtml('Purchase Order', business, `<div class="cols"><div>${supplier}</div><div>${details}</div></div>${items}<div class="totals">${totals}</div>${notes}`);
+  });
 }
 
 /**

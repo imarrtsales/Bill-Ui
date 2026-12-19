@@ -7,17 +7,20 @@ import { TrackingBlanks, TrackingCells, TrackingHeaders } from '@/components/Tra
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
-import { AlertCircle, ArrowRight, CalendarDays, Camera, ChevronDown, Download, File as FileIcon, FileCheck2, FilePlus2, FileSpreadsheet, FileText, ListChecks, Loader2, Mail, MessageCircle, PlusCircle, Trash2, TrendingUp, X } from 'lucide-react';
+import { AlertCircle, ArrowRight, CalendarDays, Camera, ChevronDown, Download, File as FileIcon, FileCheck2, FilePlus2, FileSpreadsheet, FileText, ListChecks, Loader2, Mail, PlusCircle, Trash2, TrendingUp, X } from 'lucide-react';
+import WhatsAppIcon from '@/components/icons/WhatsAppIcon';
 import { api, getActiveBusinessId, getAllPages, getApiError } from '@/lib/api';
 import { useFormDirty, useUnsavedChanges } from '@/lib/navigation';
 import { formatCurrency } from '@/lib/format';
 import { prepareUploads } from '@/lib/imageCompression';
-import type { Business, Invoice, Item, Party } from '@/types';
+import type { Business, Invoice, Item, ItemBatch, Party } from '@/types';
 import { useEmbeddedForm } from '@/components/EmbeddedFormContext';
-import { CHARGES, CompanyChip, EditorTabBar, GodownPill, MetaRow, noCharges, PAYMENT_TERMS, TaxPercentInput, addDays, today } from '@/components/transactions/EditorParts';
+import { CHARGES, CompanyChip, EditorTabBar, GodownPill, MetaRow, noCharges, PAYMENT_TERMS, addDays, today } from '@/components/transactions/EditorParts';
+import TaxSelect from '@/components/transactions/TaxSelect';
 import { toast } from '@/components/ToastProvider';
 import ItemSearchInput from './ItemSearchInput';
 import BatchSelect from './BatchSelect';
+import LineAmountInput, { priceForAmount } from './LineAmountInput';
 import { calculateInvoice, savedRoundOff, totalsOptionsFor, type InvoiceDraftLine } from './invoiceTotals';
 import { normalizePreferences, type CompanyPreferences, type Preferences } from '@/lib/preferences';
 import { usePreferences } from '@/lib/useGeneralPreferences';
@@ -238,15 +241,23 @@ export default function InvoiceForm({ onClose, onBusyChange }: { onClose: () => 
     setLines((current) => current.map((line) => (line.key === key ? { ...line, ...patch } : line)));
   }
 
-  function pickItem(key: string, itemId: string) {
+  /**
+   * Fills a line from a catalog item. A batch picked from the Batches list comes with its product, so
+   * both are set together; a product kept in several batches waits for its batch, and the Batch column
+   * opens so it can be picked.
+   */
+  function pickItem(key: string, itemId: string, batch?: ItemBatch) {
     const item = catalog.find(({ id }) => id === itemId);
+    const chosenBatch = batch && item?.batches?.some(({ id }) => id === batch.id) ? batch : undefined;
     updateLine(
       key,
       item
         ? {
             ...trackingFields(item),
             // An item kept in batches starts on its only batch, or waits for one to be picked in the Batch column.
-            ...(item.batches?.length ? { batchId: item.batches.length === 1 ? item.batches[0].id : undefined, lotNo: item.batches.length === 1 ? item.batches[0].batchNo : '' } : { batchId: undefined }),
+            ...(chosenBatch
+              ? { batchId: chosenBatch.id, lotNo: chosenBatch.batchNo }
+              : item.batches?.length ? { batchId: item.batches.length === 1 ? item.batches[0].id : undefined, lotNo: item.batches.length === 1 ? item.batches[0].batchNo : '' } : { batchId: undefined }),
           itemId,
             description: item.name,
             unit: item.unit,
@@ -257,6 +268,10 @@ export default function InvoiceForm({ onClose, onBusyChange }: { onClose: () => 
           }
         : { itemId: undefined, batchId: undefined },
     );
+    if (item && !chosenBatch && (item.batches?.length ?? 0) > 1) {
+      // Wait for the Batch input to show this item's batches, then open its card.
+      requestAnimationFrame(() => document.getElementById(`batch-${key}`)?.focus());
+    }
   }
 
   /** Typing a catalog name links the item; other text is kept as the line description. */
@@ -281,16 +296,20 @@ export default function InvoiceForm({ onClose, onBusyChange }: { onClose: () => 
   }
 
   /**
-   * NEW ITEM goes to the Items page with the Add Item form open (after the usual unsaved-changes check).
-   * A name typed in the item column that is not in the catalog yet is carried over into the form.
+   * "+ New Item" in the item search card goes to the Items page with the Add Item form open (after the
+   * usual unsaved-changes check), carrying over the name typed in the item column.
    */
-  async function openNewItemPage() {
+  async function openNewItemPage(typed: string) {
     if (!(await confirmLeave())) return;
-    const typed = lines.find(
-      (l) => l.description.trim() && !l.itemId &&
-        !catalog.find((c) => c.name.toLowerCase() === l.description.trim().toLowerCase()),
-    )?.description.trim();
     router.push(`/items?create=1${typed ? `&name=${encodeURIComponent(typed)}` : ''}`);
+  }
+
+  /** Typing in the Amount column (quantity × price, before tax) sets the price per unit that gives that amount. */
+  function setLineAmount(line: InvoiceDraftLine, amount: number) {
+    const quantity = line.quantity > 0 ? line.quantity : 1;
+    const lineAmount = (unitPrice: number) => calculateInvoice([{ ...line, quantity, unitPrice }], 0, true, { noTax: true }).lines[0].total;
+    const unitPrice = priceForAmount(amount, quantity, 0, true, lineAmount);
+    updateLine(line.key, { quantity, unitPrice });
   }
 
   function selectParty(nextPartyId: string) {
@@ -350,7 +369,8 @@ export default function InvoiceForm({ onClose, onBusyChange }: { onClose: () => 
   // A negative adjustment cannot be a line (prices must be >= 0), so it is applied as extra discount.
   const adjustmentDiscount = Math.max(0, -(Number(charges.adjustment) || 0));
   const totals = useMemo(() => calculateInvoice([...lines, ...chargeLines], discount + adjustmentDiscount, true, totalOptions), [lines, chargeLines, discount, adjustmentDiscount, totalOptions]);
-  const itemTotals = useMemo(() => calculateInvoice(lines, 0, true, { noTax: totalOptions.noTax }), [lines, totalOptions.noTax]);
+  // Item amounts are quantity × price only: tax is added once, in the totals below the table.
+  const itemTotals = useMemo(() => calculateInvoice(lines, 0, true, { noTax: true }), [lines]);
   const discountBase = totals.subtotal + totals.tax;
   // Every company can charge tax (GST-registered or not); only the composition scheme turns it off.
   const showTax = !totalOptions.noTax;
@@ -359,7 +379,7 @@ export default function InvoiceForm({ onClose, onBusyChange }: { onClose: () => 
   // Columns keep readable fixed widths and Item takes any spare room; below this width the table scrolls
   // sideways with # and Item pinned on the left and Amount on the right (see .invoiceTable).
   const trackingCount = (['showSerial', 'showCount', 'showBatch', 'showBarcode', 'showMrp', 'showBrand'] as const).filter((key) => trackingColumns[key]).length;
-  const tableMinWidth = 52 + 220 + 104 + 104 + trackingCount * 96 + 84 + 96 + 112 + (showTax ? 84 : 0) + 128 + 40;
+  const tableMinWidth = 52 + 220 + 104 + 104 + trackingCount * 96 + 84 + 96 + 112 + 128 + 40;
   const countTotal = lines.reduce((sum, line) => sum + (Number(line.count) || 0), 0);
   const activeRates = [...new Set(lines.filter((_, index) => totals.lines[index]?.active).map(({ taxRate }) => taxRate))];
   const termOptions = termDays !== null && !PAYMENT_TERMS.includes(termDays) ? [...PAYMENT_TERMS, termDays].sort((a, b) => a - b) : PAYMENT_TERMS;
@@ -700,7 +720,6 @@ export default function InvoiceForm({ onClose, onBusyChange }: { onClose: () => 
                     <th scope="col" className={`${styles.qtyCol} ${styles.right}`}>Qty</th>
                     <th scope="col" className={styles.unitCol}>Unit</th>
                     <th scope="col" className={`${styles.priceCol} ${styles.right}`}>Price/Unit</th>
-                    {showTax && <th scope="col" className={`${styles.taxCol} ${styles.right}`}>Tax%</th>}
                     <th scope="col" className={`${styles.amountCol} ${styles.right}`}>Amount</th>
                     <th scope="col" className={styles.addCol}>
                       <button type="button" aria-label="Add row" disabled={lines.length >= 200} onClick={() => setLines((current) => [...current, newLine()])}><PlusCircle size={18} /></button>
@@ -727,7 +746,8 @@ export default function InvoiceForm({ onClose, onBusyChange }: { onClose: () => 
                           value={line.description}
                           catalog={catalog}
                           onType={(text) => typeItem(line, text)}
-                          onPick={(item) => pickItem(line.key, item.id)}
+                          onPick={(item, batch) => pickItem(line.key, item.id, batch)}
+                          onCreate={(name) => void openNewItemPage(name)}
                         />
                       </td>
                       <td data-tracking-column="hsnSac">
@@ -741,6 +761,7 @@ export default function InvoiceForm({ onClose, onBusyChange }: { onClose: () => 
                       </td>
                       <td data-tracking-column="lotNo">
                         <BatchSelect
+                          id={`batch-${line.key}`}
                           ariaLabel={`Batch ${index + 1}`}
                           className="reference-tracking-input"
                           item={line.itemId ? catalog.find(({ id }) => id === line.itemId) : undefined}
@@ -771,7 +792,7 @@ export default function InvoiceForm({ onClose, onBusyChange }: { onClose: () => 
                           aria-label={`Rate ${index + 1}`}
                           type="number"
                           min="0"
-                          step="0.01"
+                          step="any"
                           className={`${styles.cellInput} ${styles.right}`}
                           value={isNaN(line.unitPrice) ? '' : line.unitPrice}
                           readOnly={!transactionPrefs.editPriceOnInvoice && Boolean(line.itemId)}
@@ -779,17 +800,16 @@ export default function InvoiceForm({ onClose, onBusyChange }: { onClose: () => 
                           onChange={(event) => updateLine(line.key, { unitPrice: parseFloat(event.target.value) || 0 })}
                         />
                       </td>
-                      {showTax && (
-                        <td>
-                          <TaxPercentInput
-                            ariaLabel={`Tax rate ${index + 1}`}
-                            className={`${styles.cellInput} ${styles.right}`}
-                            value={line.taxRate ?? 0}
-                            onChange={(taxRate) => updateLine(line.key, { taxRate })}
-                          />
-                        </td>
-                      )}
-                      <td className={styles.amount}>{totals.lines[index]?.active ? formatCurrency(totals.lines[index].total) : ''}</td>
+                      <td className={styles.amount}>
+                        <LineAmountInput
+                          ariaLabel={`Amount ${index + 1}`}
+                          className={`${styles.cellInput} ${styles.right}`}
+                          value={itemTotals.lines[index]?.active ? itemTotals.lines[index].total : null}
+                          readOnly={!transactionPrefs.editPriceOnInvoice && Boolean(line.itemId)}
+                          title={!transactionPrefs.editPriceOnInvoice && line.itemId ? 'Price editing is turned off in Transaction settings' : undefined}
+                          onChange={(amount) => setLineAmount(line, amount)}
+                        />
+                      </td>
                       <td aria-hidden="true" />
                     </tr>
                   ))}
@@ -799,9 +819,7 @@ export default function InvoiceForm({ onClose, onBusyChange }: { onClose: () => 
                     <td className={styles.totalCell}>Total</td>
                     <td className={styles.itemCell}>
                       <div className={styles.totalLabel}>
-                        <button type="button" className={styles.addRow} disabled={lines.length >= 200} onClick={() => setLines((current) => [...current, newLine()])}>ADD ROW</button>
-                        <button type="button" className={styles.addRow} onClick={() => void openNewItemPage()}>NEW ITEM</button>
-                      </div>
+                        <button type="button" className={styles.addRow} disabled={lines.length >= 200} onClick={() => setLines((current) => [...current, newLine()])}>ADD ROW</button>                      </div>
                     </td>
                     <td data-tracking-column="hsnSac" />
                     <td data-tracking-column="lotNo" />
@@ -809,7 +827,6 @@ export default function InvoiceForm({ onClose, onBusyChange }: { onClose: () => 
                     <td className={styles.right}>{itemTotals.quantity}</td>
                     <td />
                     <td />
-                    {showTax && <td />}
                     <td className={styles.amount}>{formatCurrency(itemTotals.total)}</td>
                     <td />
                   </tr>
@@ -870,7 +887,7 @@ export default function InvoiceForm({ onClose, onBusyChange }: { onClose: () => 
                       type="number"
                       min="0"
                       max="100"
-                      step="0.01"
+                      step="any"
                       value={discountPercent}
                       onChange={(event) => { discountByPercent.current = true; setDiscountPercent(event.target.value); }}
                     />
@@ -882,7 +899,7 @@ export default function InvoiceForm({ onClose, onBusyChange }: { onClose: () => 
                       aria-label="Discount amount"
                       type="number"
                       min="0"
-                      step="0.01"
+                      step="any"
                       max={discountBase}
                       value={discount ? discount : ''}
                       onChange={(event) => {
@@ -898,10 +915,10 @@ export default function InvoiceForm({ onClose, onBusyChange }: { onClose: () => 
               </div>
               <div className={styles.totalsRow}>
                 <span>Tax</span>
-                <TaxPercentInput
+                <TaxSelect
                   ariaLabel="Tax for all items"
                   disabled={!showTax}
-                  placeholder={showTax && activeRates.length > 1 ? 'Mixed' : '0'}
+                  placeholder={showTax && activeRates.length > 1 ? 'Mixed' : 'GST@0%'}
                   value={!showTax ? null : activeRates.length === 1 ? activeRates[0] : activeRates.length === 0 ? taxChoice : null}
                   onChange={(rate) => { setTaxChoice(rate); setLines((current) => current.map((line) => ({ ...line, taxRate: rate }))); }}
                 />
@@ -917,7 +934,7 @@ export default function InvoiceForm({ onClose, onBusyChange }: { onClose: () => 
                     aria-label={`${label} amount`}
                     type="number"
                     min={key === 'adjustment' ? undefined : 0}
-                    step="0.01"
+                    step="any"
                     value={charges[key]}
                     onChange={(event) => setCharges((current) => ({ ...current, [key]: event.target.value }))}
                   />
@@ -968,7 +985,7 @@ export default function InvoiceForm({ onClose, onBusyChange }: { onClose: () => 
               <button type="button" role="menuitem" onClick={() => void submit('pdf')}><Download size={16} /><span>PDF<small>Download printable PDF</small></span></button>
               <button type="button" role="menuitem" onClick={() => void submit('document')}><FileIcon size={16} /><span>Document<small>Download editable Word file</small></span></button>
               <button type="button" role="menuitem" onClick={() => void submit('excel')}><FileSpreadsheet size={16} /><span>Excel<small>Download spreadsheet</small></span></button>
-              <button type="button" role="menuitem" onClick={() => void submit('whatsapp')}><MessageCircle size={16} /><span>WhatsApp<small>Share with customer</small></span></button>
+              <button type="button" role="menuitem" onClick={() => void submit('whatsapp')}><WhatsAppIcon size={16} /><span>WhatsApp<small>Share with customer</small></span></button>
               <button type="button" role="menuitem" onClick={() => void submit('email')}><Mail size={16} /><span>Email<small>Send to customer email</small></span></button>
             </div>
           )}

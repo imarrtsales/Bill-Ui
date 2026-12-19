@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { usePagePrint } from '@/lib/usePagePrint';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { Pencil, Printer } from 'lucide-react';
@@ -13,7 +14,6 @@ import { api, getApiError } from '@/lib/api';
 import { formatCurrency, formatDate } from '@/lib/format';
 import { roundOffAmount } from '@/components/invoices/invoiceTotals';
 import type { PurchaseOrder } from '@/types';
-import BackButton from '@/components/BackButton';
 
 export default function PurchaseOrderPage() {
   const { id } = useParams<{ id: string }>();
@@ -34,6 +34,9 @@ export default function PurchaseOrderPage() {
 
   const { actionsFor, dialogs } = usePurchaseOrderActions({ onChanged: () => void load(), onDeleted: () => router.push('/purchases/orders') });
 
+  // The toolbar's Print prints this purchase order, the same as its own Print button.
+  usePagePrint(order ? () => printPurchaseOrder(order) : null);
+
   if (error) return <section className="card"><ErrorState message={error} onRetry={() => void load()} /></section>;
   if (!order) return <section className="card"><LoadingState label="Loading purchase order..." /></section>;
   const editable = OPEN_ORDER.includes(order.status) && !order.convertedDocumentId;
@@ -42,7 +45,6 @@ export default function PurchaseOrderPage() {
     <>
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
-          <BackButton fallback="/purchases/orders" className="mb-2" />
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-xl font-extrabold text-slate-950">{order.orderNumber}</h1>
             <StatusBadge status={order.status} />

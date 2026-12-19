@@ -54,13 +54,8 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--imarrt-royal);
 .reference-purchase { background: linear-gradient(135deg, var(--imarrt-royal), var(--imarrt-royal-deep)); color: #fff; box-shadow: 0 6px 16px -8px rgba(35, 72, 200, .7); }
 .reference-quick { background: var(--imarrt-royal-soft); color: var(--imarrt-royal-deep); }
 .reference-icon:hover { color: var(--imarrt-accent); background: var(--imarrt-royal-soft); border-radius: 8px; }
-.brand-back { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: var(--control-h-sm); padding: 7px 13px; border: 1px solid var(--imarrt-border); border-radius: 9px; color: var(--imarrt-ink); background: #fff; font-size: var(--fs-button); font-weight: 600; white-space: nowrap; box-shadow: var(--imarrt-shadow-sm); transition: background .15s, border-color .15s, color .15s; }
-.brand-back:hover { background: var(--imarrt-royal-soft); border-color: #bacbff; color: var(--imarrt-royal); }
-.brand-public-back { position: absolute; top: 20px; left: 20px; z-index: 20; }
 .brand-settings-heading { padding: 0 18px 20px; display: grid; gap: 20px; justify-items: start; }
 .reference-settings-nav .brand-settings-heading h1 { padding: 0; }
-.reference-settings-nav .brand-back { color: #fff; background: rgba(255, 255, 255, .1); border-color: rgba(255, 255, 255, .18); box-shadow: none; }
-.reference-settings-nav .brand-back:hover { color: var(--imarrt-ink); background: var(--imarrt-yellow); }
 .reference-settings { background: var(--imarrt-canvas); }
 .reference-settings-nav { background: var(--imarrt-sidebar); color: rgba(222, 230, 255, .75); }
 .reference-settings-nav a[aria-current='page'] { background: var(--imarrt-yellow); color: var(--imarrt-ink); border-radius: 10px 0 0 10px; font-weight: 600; }
@@ -270,7 +265,6 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--imarrt-royal);
   .reference-toolbar .brand-settings-link { display: inline-flex; }
   .reference-toolbar .reference-quick, .brand-add-label { display: none; }
   .reference-toolbar .reference-pill { padding: 8px 9px; font-size: var(--fs-xs); }
-  .brand-back { min-height: 34px; padding: 6px 9px; font-size: var(--fs-xs); gap: 5px; }
   .brand-settings-heading { display: flex; align-items: center; gap: 16px; padding: 0 15px 12px; grid-column: 1 / -1; }
   .reference-settings-nav .brand-settings-heading h1 { font-size: var(--fs-xl); }
   .brand-chart-readout { gap: 5px; padding: 14px 0 8px; }
@@ -296,9 +290,9 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--imarrt-royal);
   .brand-custom-dates label { gap: 5px; font-size: var(--fs-caption); }
   .brand-custom-dates input { max-width: 132px; font-size: var(--fs-xs); }
 }
-@media (prefers-reduced-motion: reduce) { .brand-dashboard *, .brand-back { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { .brand-dashboard * { transition: none !important; } }
 @media print {
-  .brand-back, .brand-dashboard-actions, .brand-period-bar, .brand-chart-mode, .brand-segments, .brand-chart-data, .brand-report-shortcuts { display: none !important; }
+  .brand-dashboard-actions, .brand-period-bar, .brand-chart-mode, .brand-segments, .brand-chart-data, .brand-report-shortcuts { display: none !important; }
   .brand-dashboard { padding: 0; }
   .brand-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .brand-analytics-grid, .brand-activity-grid { grid-template-columns: minmax(0, 1fr); }
@@ -416,42 +410,60 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--imarrt-royal);
   .reference-app main > .reference-master .reference-master-detail .reference-table-scroll thead th { position: sticky; top: 0; z-index: 2; background: #f7f7f8; box-shadow: inset 0 -1px 0 #ddd; }
 }
 
-/* Estimate / Quotation register only.
-   Alignment: the customer list sits flush with the card edges, the Transactions title and search line up
-   with the table, money headings are right-aligned like their amounts, and the Actions column is wide
-   enough for its buttons. */
-.reference-app main[data-route='/sales/quotations'] > .reference-register { padding: 0; overflow: hidden; }
-.reference-app main[data-route='/sales/quotations'] .reference-register-title { align-items: center; flex-wrap: wrap; gap: 8px 20px; margin: 0; padding: 12px 18px; border-bottom: 1px solid #eef0f4; }
-/* "Transactions" is the heading on its own line; below it one line holds the totals and then, next to "Open", the search box. */
-.reference-app main[data-route='/sales/quotations'] .reference-register-title { justify-content: flex-start; }
-.reference-app main[data-route='/sales/quotations'] .reference-register-title > div:first-child { display: contents; }
-.reference-app main[data-route='/sales/quotations'] .reference-register-title > div:first-child > h2 { flex: 0 0 100%; margin: 0; order: 0; }
-.reference-app main[data-route='/sales/quotations'] .reference-register-title > div:first-child > p { margin: 0 !important; order: 1; }
-.reference-app main[data-route='/sales/quotations'] .reference-register-tools { flex-shrink: 0; order: 2; }
-.reference-app main[data-route='/sales/quotations'] .reference-register :is(th, td):first-child { padding-left: 18px; }
-.reference-app main[data-route='/sales/quotations'] .reference-register :is(th, td):last-child { padding-right: 18px; }
-.reference-app main[data-route='/sales/quotations'] .reference-register th:is(:nth-child(4), :nth-child(5)) { text-align: right; }
-.reference-app main[data-route='/sales/quotations'] .reference-register th:is(:nth-child(4), :nth-child(5)) > button { justify-content: flex-end; }
-/* Actions holds only the ⋮ menu, so the column is just wide enough for it. */
-.reference-app main[data-route='/sales/quotations'] .reference-register th:last-child { width: 64px !important; text-align: right; }
-/* Reference no: long numbers stay inside their own column (shortened with "…", full number on hover)
-   instead of running into Party Name, so heading and values line up. */
-.reference-app main[data-route='/sales/quotations'] .reference-register th:first-child { width: 20% !important; }
-.reference-app main[data-route='/sales/quotations'] .reference-register td:first-child { overflow: hidden !important; text-overflow: ellipsis; }
-.reference-app main[data-route='/sales/quotations'] .reference-register td:first-child > a { display: block; overflow: hidden; text-overflow: ellipsis; }
 
-/* Desktop: the page fills the window. The header, filters, Transactions title and search, and the column
-   headings stay in place; only the quotation rows scroll (and the customer list scrolls on its own). */
-@media (min-width: 1024px) {
-  .reference-app > div.min-w-0:has(> main[data-route='/sales/quotations']) { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
-  .reference-app > div.min-w-0:has(> main[data-route='/sales/quotations']) > .reference-toolbar { flex-shrink: 0; }
-  .reference-app main[data-route='/sales/quotations'] { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  .reference-app main[data-route='/sales/quotations'] > * { flex-shrink: 0; }
-  .reference-app main[data-route='/sales/quotations'] > .reference-register { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-  .reference-app main[data-route='/sales/quotations'] > .reference-register > div { flex: 1 1 auto; min-height: 0 !important; }
-  .reference-app main[data-route='/sales/quotations'] > .reference-register > div > div { min-height: 0; }
-  .reference-app main[data-route='/sales/quotations'] > .reference-register > div > div:first-child > div:last-child { min-height: 0; }
-  .reference-app main[data-route='/sales/quotations'] .reference-register-title { flex-shrink: 0; }
-  .reference-app main[data-route='/sales/quotations'] .reference-table-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
-  .reference-app main[data-route='/sales/quotations'] .reference-table-scroll thead th { position: sticky; top: 0; z-index: 2; background: #f7f7f8; box-shadow: inset 0 -1px 0 #ddd; }
+/* ------------------------------------------------------------------------------------------------
+   Navigation polish: sidebar weight + hover, and the top toolbar.
+   ------------------------------------------------------------------------------------------------ */
+
+/* Sidebar: the page you are on and the section it sits in are both bold (reference.css forces labels to 400). */
+.reference-sidebar nav .reference-nav-active,
+.reference-sidebar nav .reference-nav-active > span,
+.reference-sidebar nav button[aria-expanded='true'] > span { font-weight: 700 !important; }
+
+/* Sidebar hover: a lighter row, the label eases right and the icon turns gold. */
+.reference-sidebar nav :is(a, button) > span { transition: transform .18s ease, color .15s; }
+.reference-sidebar nav :is(a, button):hover:not(.reference-nav-active) { background-color: rgba(255, 255, 255, .11); }
+.reference-sidebar nav :is(a, button):hover:not(.reference-nav-active) > span:nth-child(2) { transform: translateX(3px); }
+.reference-sidebar nav :is(a, button):hover:not(.reference-nav-active) svg { color: #ffd34d; }
+.reference-sidebar nav [class*='border-l'] a { transition: background-color .15s, box-shadow .15s, padding-left .18s ease; }
+.reference-sidebar nav [class*='border-l'] a:hover:not(.reference-nav-active) { box-shadow: inset 2px 0 0 #ffd34d; padding-left: 52px; }
+.reference-sidebar nav .reference-nav-active { transition: box-shadow .2s, filter .2s; }
+.reference-sidebar nav .reference-nav-active:hover { filter: brightness(1.03); box-shadow: 0 8px 22px -8px rgba(245, 183, 0, .7); }
+.reference-sidebar nav :is(a, button):focus-visible { outline: 2px solid #ffd34d; outline-offset: -2px; }
+
+/* Toolbar: clean white bar with a thin royal-to-gold line along the bottom. */
+.reference-toolbar { background: rgba(255, 255, 255, .96); border-bottom: 1px solid var(--imarrt-border); }
+.reference-toolbar::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: linear-gradient(90deg, var(--imarrt-royal) 0%, #6d8cf0 45%, var(--imarrt-yellow) 100%); opacity: .9; pointer-events: none; }
+
+/* Search: a soft field that brightens on hover and shows a royal ring while typing. */
+.brand-toolbar-start .reference-search { display: flex; align-items: center; height: 40px; padding: 0 6px; border: 1px solid var(--imarrt-border); border-radius: 11px; background: #f5f7fc; transition: background-color .15s, border-color .15s, box-shadow .15s; }
+.brand-toolbar-start .reference-search:hover { background: #fff; border-color: #c9d5f5; }
+.brand-toolbar-start .reference-search:focus-within { background: #fff; border-color: var(--imarrt-royal); box-shadow: 0 0 0 3px rgba(35, 72, 200, .12); }
+.brand-toolbar-start .reference-search svg { color: var(--imarrt-royal); }
+
+/* Add Sale / Add Purchase: lift and glow on hover, press down on click, the plus turns a quarter. */
+.reference-toolbar .reference-pill { height: 40px; padding: 0 16px; border-radius: 11px; transition: transform .15s ease, box-shadow .15s ease, filter .15s ease; }
+.reference-toolbar .reference-pill svg { transition: transform .2s ease; }
+.reference-toolbar .reference-pill:hover { transform: translateY(-2px); filter: saturate(1.08); }
+.reference-toolbar .reference-pill:hover svg { transform: rotate(90deg); }
+.reference-toolbar .reference-pill:active { transform: translateY(0); }
+.reference-toolbar .reference-sale:hover { box-shadow: 0 10px 22px -8px rgba(245, 183, 0, .75); }
+.reference-toolbar .reference-purchase:hover { box-shadow: 0 10px 22px -8px rgba(35, 72, 200, .75); }
+
+/* Company switch: cream pill with a gold edge on hover. */
+.reference-company-switch button[aria-haspopup] { height: 40px; border: 1px solid transparent; border-radius: 11px; transition: background-color .15s, border-color .15s; }
+.reference-company-switch button[aria-haspopup]:hover { border-color: rgba(245, 183, 0, .6); }
+
+/* Print and Settings: square outlined buttons; royal tint on hover, the cog turns. */
+.reference-toolbar .reference-icon { width: 40px; height: 40px; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--imarrt-border); border-radius: 11px; background: #fff; color: #4a5670; transition: background-color .15s, border-color .15s, color .15s, transform .15s; }
+.reference-toolbar .reference-icon svg { transition: transform .3s ease; }
+.reference-toolbar .reference-icon:hover { background: var(--imarrt-royal-soft); border-color: #c9d5f5; color: var(--imarrt-royal); transform: translateY(-1px); border-radius: 11px; }
+.reference-toolbar .reference-icon:active { transform: translateY(0); }
+.reference-toolbar .brand-settings-link:hover svg { transform: rotate(60deg); }
+@media (max-width: 639px) {
+  .reference-toolbar .reference-pill { height: 36px; padding: 0 10px; }
+  .reference-toolbar .reference-icon { width: 36px; height: 36px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reference-sidebar nav *, .reference-toolbar * { transition: none !important; }
 }

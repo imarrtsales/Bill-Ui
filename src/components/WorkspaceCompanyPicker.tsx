@@ -2,10 +2,10 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Building2, Check, ChevronDown, MapPin, Plus } from 'lucide-react';
-import { api, getActiveBranchId, getActiveBusinessId, getActiveWorkspaceBranchId, getCurrentUser, onWorkspaceChanged, setActiveBranchId, setActiveBusinessId, setActiveWorkspaceBranchId } from '@/lib/api';
-import type { Branch, WorkspaceBranch } from '@/types';
-import { toast } from '@/components/ToastProvider';
+import { Building2, Check, ChevronDown, Plus } from 'lucide-react';
+import { getActiveBusinessId, getAllPages, getCurrentUser, onWorkspaceChanged } from '@/lib/api';
+import type { Business } from '@/types';
+import { switchCompany } from '@/lib/switchCompany';
 import { formatRoleLabel } from '@/lib/format';
 
 function Dropdown({ label, icon, value, options, disabled, triggerClass, maxWidth, onSelect }: {
@@ -41,49 +41,39 @@ function Dropdown({ label, icon, value, options, disabled, triggerClass, maxWidt
 }
 
 export default function WorkspaceCompanyPicker({ compact = false, companyOnly = false }: { compact?: boolean; companyOnly?: boolean }) {
-  const [groups, setGroups] = useState<WorkspaceBranch[]>([]);
-  const [groupId, setGroupId] = useState('');
+  const [companies, setCompanies] = useState<Business[]>([]);
   const [companyId, setCompanyId] = useState('');
   const [switching, setSwitching] = useState(false);
   const [roleLabel, setRoleLabel] = useState('');
 
+  // Every company is a primary company: one flat list, GST or non-GST.
   const load = useCallback(() => {
-    void api.get<WorkspaceBranch[]>('/workspace-branches').then(({ data }) => {
+    void getAllPages<Business>('/businesses').then(({ data }) => {
       const businessId = getActiveBusinessId();
-      const storedGroup = getActiveWorkspaceBranchId();
-      const group = data.find(({ id }) => id === storedGroup) ?? data.find(({ businesses }) => businesses.some(({ id }) => id === businessId)) ?? data[0];
-      const company = group?.businesses.find(({ id }) => id === businessId) ?? group?.businesses[0];
-      setGroups(data); setGroupId(group?.id ?? ''); setCompanyId(company?.id ?? '');
-      if (group) setActiveWorkspaceBranchId(group.id);
+      setCompanies(data);
+      setCompanyId(data.find(({ id }) => id === businessId)?.id ?? data[0]?.id ?? '');
     }).catch(() => undefined);
   }, []);
 
   useEffect(() => load(), [load]);
-  // Keeps this picker in sync when the active company/branch is switched from elsewhere (e.g. the Businesses page).
+  // Keeps this picker in sync when the active company is switched from elsewhere (e.g. the Companies page).
   useEffect(() => onWorkspaceChanged(load), [load]);
   useEffect(() => {
     void getCurrentUser().then((user) => setRoleLabel(formatRoleLabel(user?.role))).catch(() => undefined);
   }, []);
 
-  const group = groups.find(({ id }) => id === groupId);
-  async function activate(nextGroupId: string, requestedCompanyId?: string) {
-    const nextGroup = groups.find(({ id }) => id === nextGroupId);
-    const company = nextGroup?.businesses.find(({ id }) => id === requestedCompanyId) ?? nextGroup?.businesses[0];
-    if (!nextGroup || !company) return;
-    setSwitching(true); setActiveWorkspaceBranchId(nextGroup.id); setActiveBusinessId(company.id);
-    const { data } = await api.get<Branch[]>('/branches', { headers: { 'X-Business-Id': company.id } });
-    const stored = getActiveBranchId(company.id);
-    const operational = data.find(({ id, isActive }) => id === stored && isActive) ?? data.find(({ isActive }) => isActive);
-    if (operational) setActiveBranchId(operational.id, company.id);
-    toast.queueForNextLoad(`Switched to ${company.name}`, 'success', { description: `Welcome, ${roleLabel}.` });
-    window.location.reload();
+  async function activate(nextId: string) {
+    const company = companies.find(({ id }) => id === nextId);
+    if (!company) return;
+    setSwitching(true);
+    await switchCompany(company, { roleLabel });
   }
 
-  if (!groups.length) return null;
+  if (!companies.length) return null;
   const control = `flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white shadow-sm ${compact ? 'h-9 px-2' : 'h-10 px-3'}`;
+  const options = companies.map(({ id, name }) => ({ id, name }));
   return <div className="flex min-w-0 items-center gap-2">
-    {!companyOnly && <Dropdown label="Select branch" icon={<MapPin size={14} className="text-violet-600"/>} value={groupId} options={groups} disabled={switching} triggerClass={control} maxWidth="max-w-32" onSelect={(id) => void activate(id)} />}
-    {group && group.businesses.length > 0 && <Dropdown label="Select company" icon={<Building2 size={14} className="text-blue-600"/>} value={companyId} options={group.businesses} disabled={switching} triggerClass={control} maxWidth="max-w-36" onSelect={(id) => void activate(group.id, id)} />}
+    <Dropdown label="Select company" icon={<Building2 size={14} className="text-blue-600"/>} value={companyId} options={options} disabled={switching} triggerClass={control} maxWidth="max-w-44" onSelect={(id) => void activate(id)} />
     {!companyOnly && <Link href="/businesses?newCompany=1" className="flex h-9 w-9 items-center justify-center rounded-lg border border-dashed border-blue-300 bg-blue-50 text-blue-600" aria-label="Add company"><Plus size={15}/></Link>}
   </div>;
 }

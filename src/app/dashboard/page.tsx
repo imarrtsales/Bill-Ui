@@ -145,9 +145,11 @@ export default function DashboardPage() {
     <div className="min-w-0">
       {loading && <section className="brand-dashboard-state"><LoadingState label="Preparing your business overview..." /></section>}
       {!loading && error && <section className="brand-dashboard-state"><ErrorState message={error} onRetry={loadDashboard} /></section>}
-      {!loading && !error && partialWarning && <div role="status" className="m-5 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{partialWarning}<button type="button" className="ml-3 underline" onClick={() => void loadDashboard()}>Retry</button></div>}
+      {!loading && !error && partialWarning && <div role="status" className="mx-4 mt-4 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm sm:mx-6 lg:mx-7"><AlertCircle aria-hidden="true" size={16} className="shrink-0 text-amber-600" /><span className="min-w-0 flex-1">{partialWarning}</span><button type="button" className="shrink-0 rounded-md px-2 py-1 font-semibold underline" onClick={() => void loadDashboard()}>Retry</button></div>}
       {!loading && !error && <ReferenceHome invoices={data.invoices} documents={data.documents} expenses={data.expenses} items={data.items} parties={data.parties} suppliers={data.suppliers} report={insights.report} dates={dates} range={range} from={from} to={to} onRange={setRange} onFrom={setFrom} onTo={setTo} onRefresh={() => void loadDashboard()} lowStockThreshold={itemPreferences.lowStockThreshold} />}
-      <details className="reference-dashboard-details"><summary>Production & detailed overview</summary>
+      <details className="group mx-4 mb-6 rounded-2xl border border-slate-200 bg-white shadow-sm sm:mx-6 lg:mx-7 [&>summary::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center gap-3 px-5 py-4"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#eef2ff]"><Factory aria-hidden="true" size={17} className="text-[#2348c8]" /></span><span className="min-w-0 flex-1"><strong className="block text-sm font-bold">Production & detailed overview</strong><small className="block text-xs">Production floor, profit and recent orders</small></span><ArrowRight aria-hidden="true" size={16} className="shrink-0 text-[#2348c8] transition group-open:rotate-90" /></summary>
+      <div className="border-t border-slate-100 p-4 sm:p-5">
       <HeroHeader insights={!loading && !error ? insights : undefined} />
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <label className="text-xs font-semibold text-slate-600">Date range <select aria-label="Dashboard date range" className="input-field ml-2 w-auto" value={range} onChange={(event) => setRange(event.target.value)}><option value="ALL">All time</option><option value="TODAY">Today</option><option value="WEEK">This Week</option><option value="MONTH">This Month</option><option value="YEAR">This Year</option><option value="CUSTOM">Custom</option></select></label>
@@ -194,6 +196,7 @@ export default function DashboardPage() {
           </section>
         </>
       )}
+      </div>
       </details>
     </div>
   );

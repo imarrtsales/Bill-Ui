@@ -64,9 +64,9 @@ const NAVIGATE: Result[] = [
 
 const MANAGE: Result[] = [
   page('/businesses', 'Companies & Branches', 'Choose and manage business workspaces', Building2, 'business branch company'),
-  page('/team', 'Team', 'Members, roles and permissions', Users),
+  page('/settings/team', 'Team', 'Members, roles and permissions', Users),
   page('/settings/passcode', 'Add & edit passcode', 'Require your passcode when saving changes', ShieldCheck, 'pin passcode lock'),
-  page('/security', 'Security', 'Account security and MFA protection', ShieldCheck, 'mfa password'),
+  page('/settings/security', 'Security', 'Account security and MFA protection', ShieldCheck, 'mfa password'),
   page('/settings', 'Settings', 'Configure business preferences', Settings),
 ];
 

@@ -37,10 +37,14 @@ import { orderedProductionImages, productionColorRows, productionTotals, PRODUCT
 import ProductionQuantityTotals from '@/components/production/ProductionQuantityTotals';
 import ProductionConfirmationShare from '@/components/production/ProductionConfirmationShare';
 import ProductionMasterImages, { type PendingMasterImage } from '@/components/production/ProductionMasterImages';
-import { currentProcess, PRODUCTION_PIPELINE, sortProductionStages, type ProcessColumn } from '@/lib/production-dashboard';
-import { processLabel, STAGE_META } from './productionMeta';
+import { currentProcess, daysUntilDue, PROCESS_COLUMNS, PRODUCTION_PIPELINE, sortProductionStages, type ProcessColumn } from '@/lib/production-dashboard';
+import { processLabel, processShortLabel, STAGE_META } from './productionMeta';
+import RowActions from '@/components/RowActions';
+import { toast } from '@/components/ToastProvider';
+import { PartyFormModal } from '@/app/parties/PartyWorkspace';
+import { SupplierFormModal as SupplierEditor } from '@/components/purchases/SupplierRegister';
+import { codeSet } from '@/lib/codes';
 import { ProductionBoard, ProductionDashboard, ProductionViewTabs, type ProductionView } from './ProductionDashboard';
-import BackButton from '@/components/BackButton';
 import { usePageState } from '@/lib/navigation';
 import type {
   Party,
@@ -99,6 +103,7 @@ export function ProductionWorkspace({ orderId }: { orderId?: string }) {
   const [confirmDeleteCostId, setConfirmDeleteCostId] = useState<string | null>(null);
   const [view, setView] = useState<ProductionView>('dashboard');
   const [listProcess, setListProcess] = useState<ProcessColumn | 'ALL'>('ALL');
+  const [masterDraft, setMasterDraft] = useState<MasterDraft | null>(null);
 
   useEffect(() => { setView(readStoredView()); }, []);
 
@@ -159,6 +164,24 @@ export function ProductionWorkspace({ orderId }: { orderId?: string }) {
   }, [orderId, router, searchParams]);
 
   const selectedOrder = orders.find(({ id }) => id === selectedId);
+
+  // Back from Add Party / Add Supplier (/production?resume=master&partyId=… or &supplierId=…): reopen the order form as it was,
+  // with the new party or supplier selected.
+  useEffect(() => {
+    if (loading || !masterSupported || searchParams.get('resume') !== 'master') return;
+    let saved: MasterDraft | null = null;
+    try { saved = JSON.parse(window.sessionStorage.getItem(MASTER_DRAFT_KEY) ?? 'null') as MasterDraft | null; } catch { saved = null; }
+    window.sessionStorage.removeItem(MASTER_DRAFT_KEY);
+    router.replace('/production', { scroll: false });
+    if (!saved) return;
+    const partyId = searchParams.get('partyId');
+    const supplierId = searchParams.get('supplierId');
+    const draft: MasterDraft = { ...saved, form: { ...saved.form, ...(partyId ? { partyId } : {}), ...(supplierId ? { supplierId } : {}) } };
+    setMasterDraft(draft);
+    const order = draft.orderId ? orders.find(({ id }) => id === draft.orderId) : undefined;
+    if (order) setEditingMaster(order);
+    else setShowOrderForm(true);
+  }, [loading, masterSupported, searchParams, orders, router]);
   useEffect(() => {
     if (selectedOrder && searchParams.get('share') === 'confirmation') {
       setSharingOrder(selectedOrder);
@@ -243,26 +266,28 @@ export function ProductionWorkspace({ orderId }: { orderId?: string }) {
   return (
     <>
       <div className="min-w-0 bg-slate-50/70">
-        <section className="relative mb-5 overflow-hidden rounded-2xl bg-slate-950 text-white shadow-xl shadow-slate-200">
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_15%_0%,rgba(37,99,235,0.35),transparent_38%),radial-gradient(circle_at_90%_100%,rgba(124,58,237,0.24),transparent_42%)]" />
-          <div className="pointer-events-none absolute inset-0 opacity-[0.07] [background-image:linear-gradient(rgba(255,255,255,0.2)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.2)_1px,transparent_1px)] [background-size:34px_34px]" />
-          <div className="relative flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-            <div>
-              {orderId && <BackButton fallback="/production" className="mb-2" />}
-              <span className="inline-flex items-center gap-2 rounded-full bg-blue-500/15 px-3 py-1 text-caption font-bold uppercase tracking-[0.16em] text-blue-300"><Factory size={13} /> Production</span>
-              <h1 className="mt-2 text-xl font-extrabold tracking-tight sm:text-2xl">{orderId ? selectedOrder?.orderNumber ?? 'Order details' : 'Production orders'}</h1>
-              <p className="mt-1 text-xs text-slate-400">{orderId ? 'Order information, stages and costs' : `${orders.length} total orders · ${stats.active} active`}</p>
+        {/* Header: title, actions and (on the main page) the view tabs. Solid colours only, as the theme turns gradients white. */}
+        <section className="mb-5 rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-center gap-3">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#eef3ff] [&_svg]:text-[#2348c8]" aria-hidden="true"><Factory size={22} /></span>
+              <div className="min-w-0">
+                <h1 className="truncate text-xl font-extrabold tracking-tight sm:text-2xl">{orderId ? selectedOrder?.orderNumber ?? 'Order details' : 'Production'}</h1>
+                <p className="mt-0.5 text-xs">{orderId ? 'Order information, stages and costs' : `${orders.length} ${orders.length === 1 ? 'order' : 'orders'} · ${stats.active} in production`}</p>
+              </div>
             </div>
             <div className="flex flex-wrap gap-2">
-              {!orderId && <button type="button" onClick={() => setShowCustomerForm(true)} className="inline-flex h-10 items-center gap-2 rounded-lg border border-white/15 bg-white/10 px-4 text-xs font-bold text-white transition hover:bg-white/15"><UserPlus size={15} /> Add customer</button>}
-              {!orderId && <button type="button" onClick={() => setShowSupplierForm(true)} className="inline-flex h-10 items-center gap-2 rounded-lg border border-white/15 bg-white/10 px-4 text-xs font-bold text-white transition hover:bg-white/15"><Building2 size={15} /> Add supplier</button>}
-              <button type="button" onClick={() => setShowOrderForm(true)} className="inline-flex h-10 items-center gap-2 rounded-lg bg-blue-600 px-4 text-xs font-bold text-white shadow-lg shadow-blue-950/40 transition hover:bg-blue-500"><Plus size={15} /> New order</button>
+              {!orderId && <button type="button" onClick={() => setShowCustomerForm(true)} className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-xs font-bold transition hover:bg-slate-50"><UserPlus size={15} className="text-[#2348c8]" /> Add customer</button>}
+              {!orderId && <button type="button" onClick={() => setShowSupplierForm(true)} className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-xs font-bold transition hover:bg-slate-50"><Building2 size={15} className="text-violet-600" /> Add supplier</button>}
+              <button type="button" onClick={() => setShowOrderForm(true)} className="btn-primary inline-flex items-center gap-2 whitespace-nowrap"><Plus size={15} /> New order</button>
             </div>
           </div>
+          {!orderId && !loading && !error && orders.length > 0 && (
+            <div className="border-t border-slate-200 bg-slate-50 px-5 py-3">
+              <ProductionViewTabs view={view} onChange={changeView} counts={{ orders: orders.length, active: stats.active }} />
+            </div>
+          )}
         </section>
-        {!orderId && !loading && !error && orders.length > 0 && (
-          <ProductionViewTabs view={view} onChange={changeView} counts={{ orders: orders.length, active: stats.active }} />
-        )}
         {loading ? (
           <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <LoadingState label="Loading production orders..." />
@@ -287,24 +312,7 @@ export function ProductionWorkspace({ orderId }: { orderId?: string }) {
               <button
                 type="button"
                 onClick={() => setShowOrderForm(true)}
-                className="
-                inline-flex
-                h-10
-                items-center
-                gap-2
-                rounded-xl
-                bg-blue-600
-                px-4
-                text-caption
-                font-extrabold
-                text-white
-                shadow-[0_8px_20px_rgba(37,99,235,0.22)]
-                transition-all
-                duration-300
-                hover:-translate-y-0.5
-                hover:bg-blue-700
-                hover:shadow-[0_12px_26px_rgba(37,99,235,0.28)]
-              "
+                className="btn-primary inline-flex items-center gap-2 whitespace-nowrap"
               >
                 <Plus size={14} />
                 Create First Order
@@ -351,12 +359,13 @@ export function ProductionWorkspace({ orderId }: { orderId?: string }) {
 
       {showOrderForm && (
         masterSupported ? <MasterOrderForm
+          draft={masterDraft}
           parties={parties}
           suppliers={suppliers}
           onPartyCreated={addParty}
           onSupplierCreated={addSupplier}
-          onClose={() => setShowOrderForm(false)}
-          onSaved={(order) => { setOrders((current) => [order, ...current]); setSelectedId(order.id); setShowOrderForm(false); router.push(`/production/${order.id}?share=confirmation`); }}
+          onClose={() => { setShowOrderForm(false); setMasterDraft(null); }}
+          onSaved={(order) => { setMasterDraft(null); setOrders((current) => [order, ...current]); setSelectedId(order.id); setShowOrderForm(false); router.push(`/production/${order.id}?share=confirmation`); }}
         /> : <OrderFormModal
           parties={parties}
           suppliers={suppliers}
@@ -379,13 +388,14 @@ export function ProductionWorkspace({ orderId }: { orderId?: string }) {
       )}
 
       {editingMaster && <MasterOrderForm
+        draft={masterDraft}
         parties={parties}
         suppliers={suppliers}
         initialOrder={editingMaster}
         onPartyCreated={addParty}
         onSupplierCreated={addSupplier}
-        onClose={() => setEditingMaster(null)}
-        onSaved={(order) => { applyUpdatedOrder(order); setEditingMaster(null); setSharingOrder(order); }}
+        onClose={() => { setEditingMaster(null); setMasterDraft(null); }}
+        onSaved={(order) => { setMasterDraft(null); applyUpdatedOrder(order); setEditingMaster(null); setSharingOrder(order); }}
       />}
 
       {sharingOrder && <ProductionConfirmationShare order={sharingOrder} onClose={() => setSharingOrder(null)} />}
@@ -404,10 +414,11 @@ export function ProductionWorkspace({ orderId }: { orderId?: string }) {
 
       {showCustomerForm && (
         <CustomerFormModal
+          parties={parties}
           onClose={() => setShowCustomerForm(false)}
-          onSaved={(party) => {
+          onSaved={(party, keepOpen) => {
             addParty(party);
-            setShowCustomerForm(false);
+            if (!keepOpen) setShowCustomerForm(false);
           }}
         />
       )}
@@ -471,124 +482,126 @@ export function ProductionWorkspace({ orderId }: { orderId?: string }) {
 
 }
 
-const ORDER_ACCENT: Record<string, string> = {
-  DRAFT: 'border-l-slate-300', CONFIRMED: 'border-l-blue-400', IN_PRODUCTION: 'border-l-amber-400',
-  READY: 'border-l-violet-400', DISPATCHED: 'border-l-cyan-400', COMPLETED: 'border-l-emerald-400', CANCELLED: 'border-l-slate-300',
-};
-
 function OrderList({ orders, initialProcess = 'ALL', onSelect, onEdit, onDelete, deletingId, error, canDelete }: { orders: ProductionOrder[]; initialProcess?: ProcessColumn | 'ALL'; onSelect: (id: string) => void; onEdit: (order: ProductionOrder) => void; onDelete: (order: ProductionOrder) => void; deletingId: string; error: string; canDelete: boolean }) {
   const [query, setQuery] = usePageState('ProductionWorkspace.query', '');
   const [stageFilter, setStageFilter] = useState<string>(initialProcess);
-  const availableStages = PRODUCTION_PIPELINE.filter((type) => orders.some((order) => order.stages.some((stage) => stage.type === type)));
-  const currentStage = currentProcess;
-  const matchingOrders = orders.filter((order) => {
-    const term = query.trim().toLowerCase();
-    return (!term || [order.orderNumber, order.styleName, order.party?.name, order.supplier?.name].some((value) => value?.toLowerCase().includes(term)))
-      && (stageFilter === 'ALL' || stageFilter === currentStage(order));
-  });
+  const term = query.trim().toLowerCase();
+  const searched = orders.filter((order) => !term || [order.orderNumber, order.styleName, order.party?.name, order.supplier?.name].some((value) => value?.toLowerCase().includes(term)));
+  // One chip per process that has orders (plus the chosen one), each with its count.
+  const processes = PROCESS_COLUMNS
+    .map((process) => ({ process, count: searched.filter((order) => currentProcess(order) === process).length }))
+    .filter(({ process, count }) => count > 0 || process === stageFilter);
+  const matchingOrders = searched.filter((order) => stageFilter === 'ALL' || stageFilter === currentProcess(order));
+  const totalPieces = matchingOrders.reduce((total, order) => total + order.orderedQty, 0);
+  const totalCost = matchingOrders.reduce((total, order) => total + Number(order.summary.totalMakingCost || 0), 0);
+  const chip = (active: boolean) => clsx('inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition', active ? 'border-[#2348c8] bg-[#2348c8] text-white' : 'border-slate-200 bg-white hover:bg-slate-50');
+
   return (
-    <section className="min-w-0">
-      <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-        <div className="shrink-0">
-          <h2 className="text-base font-extrabold text-slate-950">Orders</h2>
-          <p className="mt-1 text-xs text-slate-500">{matchingOrders.length} of {orders.length} orders</p>
+    <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+      {/* Toolbar */}
+      <div className="flex flex-col gap-3 border-b border-slate-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <h2 className="text-sm font-extrabold">Orders</h2>
+          <p className="mt-0.5 text-xs">{matchingOrders.length} of {orders.length} orders · {totalPieces.toLocaleString('en-IN')} pcs</p>
         </div>
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-          {/* Search */}
-          <div className="relative w-full sm:w-80">
-            {!query && (
-              <Search
-                aria-hidden="true"
-                size={16}
-                className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-slate-400"
-              />
-            )}
-
-            <input
-              type="text"
-              aria-label="Find production order"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search order, style or customer"
-              className={`input-field w-full pr-10 ${query ? "!pl-4" : "!pl-12"
-                }`}
-            />
-
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery("")}
-                aria-label="Clear search"
-                className="absolute right-2.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
-              >
-                <X aria-hidden="true" size={14} />
-              </button>
-            )}
-          </div>
-
-          {/* Process Filter */}
-          <select
-            aria-label="Filter current process"
-            value={stageFilter}
-            onChange={(event) => setStageFilter(event.target.value)}
-            className="input-field w-full sm:w-48"
-          >
-            <option value="ALL">All processes</option>
-
-            {orders.some((order) => order.status === "DRAFT") && (
-              <option value="DRAFT">Draft master</option>
-            )}
-
-            {availableStages.map((type) => (
-              <option key={type} value={type}>
-                {STAGE_META[type].label}
-              </option>
-            ))}
-
-            {orders.some((order) => order.status === "DISPATCHED" || order.status === "COMPLETED") && (
-              <option value="DELIVERED">Delivered</option>
-            )}
-          </select>
-        </div>
+        <label className="relative w-full sm:w-80">
+          <span className="sr-only">Find production order</span>
+          <Search aria-hidden="true" size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+          <input type="text" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search order, style, customer or supplier" className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-9 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100" />
+          {query && (
+            <button type="button" onClick={() => setQuery('')} aria-label="Clear search" className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100">
+              <X aria-hidden="true" size={14} />
+            </button>
+          )}
+        </label>
       </div>
-      {error && <p role="alert" className="mb-3 rounded-xl border border-red-100 bg-red-50 px-4 py-2 text-xs text-red-700">{error}</p>}
-      {matchingOrders.length === 0 ? <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">No orders match your search.</div> : (
-        <div className="flex flex-col gap-3">
-          {matchingOrders.map((order) => {
-            const stage = currentStage(order);
-            const processName = processLabel(stage);
-            return <article key={order.id} className={clsx('group min-w-0 overflow-hidden rounded-2xl border border-l-4 border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-blue-200 hover:shadow-md sm:p-5', ORDER_ACCENT[order.status] ?? 'border-l-slate-300')}>
-              <button type="button" onClick={() => onSelect(order.id)} className="block w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500" aria-label={`View details for ${order.orderNumber}`}>
-                <div className="flex items-start justify-between gap-4">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="truncate text-sm font-extrabold text-slate-950">{order.orderNumber}</p>
-                      <StatusBadge status={order.status} />
-                    </div>
-                    <p className="mt-1 truncate text-xs text-slate-500">{order.party.name} · {order.styleName}</p>
-                    <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400">
-                      <CalendarDays aria-hidden="true" size={12} /> {order.dueDate ? formatDate(order.dueDate) : 'No delivery date'}
-                    </p>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <p className="text-caption font-bold uppercase tracking-wide text-slate-400">Cost so far</p>
-                    <p className="mt-1 text-lg font-extrabold text-slate-950 sm:text-xl">{formatCurrency(order.summary.totalMakingCost)}</p>
-                    <p className="mt-1 truncate text-xs font-semibold text-blue-600">{order.orderedQty.toLocaleString('en-IN')} pcs · {processName}</p>
-                  </div>
-                </div>
-              </button>
-              <div className="mt-4 flex items-center justify-between gap-3 border-t border-slate-100 pt-3">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <div className="h-1.5 w-16 shrink-0 overflow-hidden rounded-full bg-slate-100 sm:w-24"><div className="h-full rounded-full bg-blue-600 transition-all" style={{ width: `${Math.min(order.summary.progressPercent, 100)}%` }} /></div>
-                  <span className="whitespace-nowrap text-xs font-bold text-slate-600">{order.summary.progressPercent}% complete</span>
-                </div>
-                <div className="flex shrink-0 gap-1.5">
-                  <button type="button" onClick={() => onEdit(order)} className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50"><Pencil size={13} /> Edit</button>
-                  {canDelete && <button type="button" disabled={deletingId === order.id} onClick={() => onDelete(order)} className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"><Trash2 size={13} /> {deletingId === order.id ? 'Deleting...' : 'Delete'}</button>}
-                </div>
-              </div>
-            </article>;
-          })}
+
+      {/* Process filter */}
+      <div className="flex gap-2 overflow-x-auto border-b border-slate-200 bg-slate-50 px-5 py-2.5" role="group" aria-label="Filter by current process">
+        <button type="button" aria-pressed={stageFilter === 'ALL'} onClick={() => setStageFilter('ALL')} className={chip(stageFilter === 'ALL')}>All <span className="tabular-nums opacity-80">{searched.length}</span></button>
+        {processes.map(({ process, count }) => (
+          <button key={process} type="button" aria-pressed={stageFilter === process} onClick={() => setStageFilter(process)} className={chip(stageFilter === process)}>
+            {processShortLabel(process)} <span className="tabular-nums opacity-80">{count}</span>
+          </button>
+        ))}
+      </div>
+
+      {error && <p role="alert" className="border-b border-red-100 bg-red-50 px-5 py-2 text-xs text-red-700">{error}</p>}
+
+      {matchingOrders.length === 0 ? (
+        <div className="px-5 py-12 text-center">
+          <p className="text-sm font-bold">No orders match</p>
+          <p className="mt-1 text-xs">Try another search or process.</p>
+          {(query || stageFilter !== 'ALL') && <button type="button" onClick={() => { setQuery(''); setStageFilter('ALL'); }} className="mt-3 text-xs font-bold text-[#2348c8]">Show all orders</button>}
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[860px] text-left text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-50 text-caption font-bold uppercase tracking-wider">
+                <th className="px-5 py-2.5">Order</th>
+                <th className="px-3 py-2.5">Customer</th>
+                <th className="px-3 py-2.5">Process</th>
+                <th className="px-3 py-2.5 text-right">Pieces</th>
+                <th className="px-3 py-2.5">Progress</th>
+                <th className="px-3 py-2.5">Delivery</th>
+                <th className="px-3 py-2.5 text-right">Cost so far</th>
+                <th className="w-12 px-2 py-2.5"><span className="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {matchingOrders.map((order) => {
+                const days = daysUntilDue(order);
+                const open = !['DISPATCHED', 'COMPLETED', 'CANCELLED'].includes(order.status);
+                const late = open && days !== undefined && days < 0;
+                const soon = open && days !== undefined && days >= 0 && days <= 7;
+                return (
+                  <tr key={order.id} onClick={(event) => { if (!(event.target as HTMLElement).closest('button, a')) onSelect(order.id); }} className="cursor-pointer border-b border-slate-100 transition last:border-0 hover:bg-blue-50/60">
+                    <td className="px-5 py-3">
+                      <button type="button" onClick={() => onSelect(order.id)} className="font-extrabold hover:underline" aria-label={`View details for ${order.orderNumber}`}>{order.orderNumber}</button>
+                      <span className="block max-w-[14rem] truncate text-xs">{order.styleName}</span>
+                    </td>
+                    <td className="max-w-[12rem] truncate px-3 py-3 font-semibold">{order.party.name}</td>
+                    <td className="px-3 py-3">
+                      <span className="flex flex-col items-start gap-1"><StatusBadge status={order.status} /><span className="text-xs">{processLabel(currentProcess(order))}</span></span>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3 text-right font-bold tabular-nums">{order.orderedQty.toLocaleString('en-IN')}</td>
+                    <td className="px-3 py-3">
+                      <span className="flex items-center gap-2">
+                        <span className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-100"><span className="block h-full rounded-full bg-[#2348c8]" style={{ width: `${Math.min(order.summary.progressPercent, 100)}%` }} /></span>
+                        <span className="text-xs font-bold tabular-nums">{order.summary.progressPercent}%</span>
+                      </span>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3 text-xs font-semibold">
+                      {order.dueDate ? formatDate(order.dueDate) : 'No date'}
+                      {late && <span className="mt-1 block w-fit rounded-md bg-red-50 px-1.5 py-0.5 text-caption font-bold text-red-700">{-(days ?? 0)}d late</span>}
+                      {soon && <span className="mt-1 block w-fit rounded-md bg-amber-50 px-1.5 py-0.5 text-caption font-bold text-amber-800">{days === 0 ? 'Due today' : `In ${days}d`}</span>}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3 text-right font-extrabold tabular-nums">{formatCurrency(order.summary.totalMakingCost)}</td>
+                    <td className="px-2 py-3 text-center">
+                      <RowActions
+                        label={`Actions for ${order.orderNumber}`}
+                        actions={[
+                          { label: 'View', icon: 'view', onClick: () => onSelect(order.id) },
+                          { label: 'Edit', icon: 'edit', onClick: () => onEdit(order) },
+                          canDelete && deletingId !== order.id && { label: 'Delete', icon: 'delete', danger: true, onClick: () => onDelete(order) },
+                        ]}
+                      />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+            <tfoot>
+              <tr className="border-t border-slate-200 bg-slate-50 font-extrabold">
+                <td className="px-5 py-3" colSpan={3}>Total · {matchingOrders.length} {matchingOrders.length === 1 ? 'order' : 'orders'}</td>
+                <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">{totalPieces.toLocaleString('en-IN')}</td>
+                <td colSpan={2} />
+                <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">{formatCurrency(totalCost)}</td>
+                <td />
+              </tr>
+            </tfoot>
+          </table>
         </div>
       )}
     </section>
@@ -1006,6 +1019,16 @@ function SummaryRow({ label, value, strong = false }: { label: string; value: st
 }
 
 type MasterInstruction = { item: string; detail: string };
+/** The master order form as typed, kept while the user adds a party or supplier on its own page. */
+type MasterDraft = {
+  orderId?: string;
+  form: { orderNumber: string; partyId: string; supplierId: string; orderDate: string; dueDate: string; invoiceDetails: string; transport: string; destination: string; styleName: string; fabricName: string; fabricGsm: string; saleRate: string; supplierRate: string; notes: string };
+  colors: Array<{ color: string; sizes: Record<string, string> }>;
+  instructions: Record<'product' | 'accessories' | 'packing', MasterInstruction[]>;
+  printEntries: PrintEntryDraft[];
+  dueDateTouched: boolean;
+};
+const MASTER_DRAFT_KEY = 'production:masterDraft';
 type InstructionGroup = 'product' | 'accessories' | 'packing';
 const INSTRUCTION_OPTIONS: Record<InstructionGroup, string[]> = {
   product: ['Button', 'Collar', 'Pocket', 'Slit', 'Neck tape', 'Sleeve', 'Fabric'],
@@ -1057,21 +1080,22 @@ function PrintEmbroiderySection({ entries, onChange }: { entries: PrintEntryDraf
   );
 }
 
-function MasterOrderForm({ parties, suppliers, initialOrder, onPartyCreated, onSupplierCreated, onClose, onSaved }: { parties: Party[]; suppliers: Supplier[]; initialOrder?: ProductionOrder; onPartyCreated: (party: Party) => void; onSupplierCreated: (supplier: Supplier) => void; onClose: () => void; onSaved: (order: ProductionOrder) => void }) {
-  const [creating, setCreating] = useState<'customer' | 'supplier' | null>(null);
+function MasterOrderForm({ parties, suppliers, initialOrder, draft, onClose, onSaved }: { parties: Party[]; suppliers: Supplier[]; initialOrder?: ProductionOrder; draft?: MasterDraft | null; onPartyCreated: (party: Party) => void; onSupplierCreated: (supplier: Supplier) => void; onClose: () => void; onSaved: (order: ProductionOrder) => void }) {
+  const router = useRouter();
   // New orders: delivery date follows order date + 7 days until the user picks a delivery date themselves.
-  const [dueDateTouched, setDueDateTouched] = useState(Boolean(initialOrder));
+  const [dueDateTouched, setDueDateTouched] = useState(draft?.dueDateTouched ?? Boolean(initialOrder));
   const quantityLocked = Boolean(initialOrder && initialOrder.status !== 'DRAFT');
   const sizeOptions = useMemo(() => [...new Set([...SIZES, ...Object.keys(initialOrder?.sizeBreakdown ?? {}), ...Object.values(initialOrder?.sizeColorBreakdown ?? {}).flatMap((sizes) => Object.keys(sizes))])], [initialOrder]);
   const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
   const defaultNumber = `PO-${today.replaceAll('-', '')}-${String(Date.now()).slice(-4)}`;
-  const [form, setForm] = useState({ orderNumber: initialOrder?.orderNumber ?? defaultNumber, partyId: initialOrder?.party.id ?? parties[0]?.id ?? '', supplierId: initialOrder?.supplier?.id ?? '', orderDate: initialOrder?.orderDate ? dateInput(initialOrder.orderDate) : today, dueDate: initialOrder?.dueDate ? dateInput(initialOrder.dueDate) : initialOrder ? '' : addDaysToDateInput(today, DEFAULT_DELIVERY_DAYS), invoiceDetails: initialOrder?.invoiceDetails ?? '', transport: initialOrder?.transport ?? '', destination: initialOrder?.destination ?? '', styleName: initialOrder?.styleName ?? '', fabricName: initialOrder?.fabricName ?? '', fabricGsm: initialOrder?.fabricGsm ?? '', saleRate: String(initialOrder?.saleRate ?? ''), supplierRate: String(initialOrder?.supplierRate ?? ''), notes: initialOrder?.notes ?? '' });
+  const [form, setForm] = useState(() => draft?.form ?? { orderNumber: initialOrder?.orderNumber ?? defaultNumber, partyId: initialOrder?.party.id ?? parties[0]?.id ?? '', supplierId: initialOrder?.supplier?.id ?? '', orderDate: initialOrder?.orderDate ? dateInput(initialOrder.orderDate) : today, dueDate: initialOrder?.dueDate ? dateInput(initialOrder.dueDate) : initialOrder ? '' : addDaysToDateInput(today, DEFAULT_DELIVERY_DAYS), invoiceDetails: initialOrder?.invoiceDetails ?? '', transport: initialOrder?.transport ?? '', destination: initialOrder?.destination ?? '', styleName: initialOrder?.styleName ?? '', fabricName: initialOrder?.fabricName ?? '', fabricGsm: initialOrder?.fabricGsm ?? '', saleRate: String(initialOrder?.saleRate ?? ''), supplierRate: String(initialOrder?.supplierRate ?? ''), notes: initialOrder?.notes ?? '' });
   const [colors, setColors] = useState<Array<{ color: string; sizes: Record<string, string> }>>(() => {
+    if (draft?.colors) return draft.colors;
     const breakdown = initialOrder?.sizeColorBreakdown ?? (initialOrder?.sizeBreakdown ? { [initialOrder.color || 'Unspecified']: initialOrder.sizeBreakdown } : undefined);
     return breakdown ? Object.entries(breakdown).map(([color, sizes]) => ({ color, sizes: Object.fromEntries(sizeOptions.map((size) => [size, String(sizes[size] ?? '')])) })) : [{ color: '', sizes: Object.fromEntries(sizeOptions.map((size) => [size, ''])) }];
   });
-  const [instructions, setInstructions] = useState<Record<InstructionGroup, MasterInstruction[]>>({ product: initialOrder?.instructions?.product ?? [{ item: 'Button', detail: '' }, { item: 'Collar', detail: '' }, { item: 'Pocket', detail: '' }], accessories: initialOrder?.instructions?.accessories ?? [{ item: 'Main label', detail: '' }, { item: 'Tag', detail: '' }], packing: initialOrder?.instructions?.packing ?? [{ item: 'Fold', detail: '' }, { item: 'Poly bag', detail: '' }, { item: 'Insert card', detail: '' }] });
-  const [printEntries, setPrintEntries] = useState<PrintEntryDraft[]>(() => initialOrder?.instructions?.printEmbroidery?.map((entry) => ({ method: entry.method ?? '', placement: entry.placement ?? '', size: entry.size ?? '', colors: entry.colors ?? '', detail: entry.detail ?? '' })) ?? (initialOrder ? [] : [emptyPrintEntry()]));
+  const [instructions, setInstructions] = useState<Record<InstructionGroup, MasterInstruction[]>>(() => draft?.instructions ?? { product: initialOrder?.instructions?.product ?? [{ item: 'Button', detail: '' }, { item: 'Collar', detail: '' }, { item: 'Pocket', detail: '' }], accessories: initialOrder?.instructions?.accessories ?? [{ item: 'Main label', detail: '' }, { item: 'Tag', detail: '' }], packing: initialOrder?.instructions?.packing ?? [{ item: 'Fold', detail: '' }, { item: 'Poly bag', detail: '' }, { item: 'Insert card', detail: '' }] });
+  const [printEntries, setPrintEntries] = useState<PrintEntryDraft[]>(() => draft?.printEntries ?? initialOrder?.instructions?.printEmbroidery?.map((entry) => ({ method: entry.method ?? '', placement: entry.placement ?? '', size: entry.size ?? '', colors: entry.colors ?? '', detail: entry.detail ?? '' })) ?? (initialOrder ? [] : [emptyPrintEntry()]));
   const [pendingImages, setPendingImages] = useState<PendingMasterImage[]>([]);
   const [imageError, setImageError] = useState('');
   const [uploadProgress, setUploadProgress] = useState('');
@@ -1088,6 +1112,16 @@ function MasterOrderForm({ parties, suppliers, initialOrder, onPartyCreated, onS
   const total = productionTotals(colors).total;
   const customerEstimate = total * Number(form.saleRate || 0);
   const supplierEstimate = total * Number(form.supplierRate || 0);
+
+  // "New customer" / "New supplier" open the Add Party / Add Supplier pages. The order typed so far is kept for this tab and
+  // reopened when that page sends the user back, with the new party or supplier selected.
+  function leaveFor(kind: 'customer' | 'supplier') {
+    const saved: MasterDraft = { orderId: initialOrder?.id, form, colors, instructions, printEntries, dueDateTouched };
+    try { window.sessionStorage.setItem(MASTER_DRAFT_KEY, JSON.stringify(saved)); } catch { /* storage unavailable: the page still opens */ }
+    if (pendingImages.length) toast.warning('Images are not kept', { description: 'Add the order images again when you come back.' });
+    const back = encodeURIComponent('/production?resume=master');
+    router.push(kind === 'customer' ? `/parties/details?create=1&returnTo=${back}` : `/purchases/suppliers?create=1&returnTo=${back}`);
+  }
 
   function updateInstruction(group: InstructionGroup, index: number, key: keyof MasterInstruction, value: string) {
     setInstructions((current) => ({ ...current, [group]: current[group].map((entry, position) => position === index ? { ...entry, [key]: value } : entry) }));
@@ -1182,8 +1216,8 @@ function MasterOrderForm({ parties, suppliers, initialOrder, onPartyCreated, onS
           <Field label="Order number *"><input required className="input-field" value={form.orderNumber} onChange={(event) => setForm({ ...form, orderNumber: event.target.value })} /></Field>
           <Field label="Order date *"><input required type="date" className="input-field" value={form.orderDate} onChange={(event) => { const orderDate = event.target.value; setForm((current) => ({ ...current, orderDate, dueDate: dueDateTouched ? current.dueDate : addDaysToDateInput(orderDate, DEFAULT_DELIVERY_DAYS) })); }} /></Field>
           <Field label="Delivery date"><input type="date" className="input-field" min={form.orderDate || undefined} value={form.dueDate} onChange={(event) => { setDueDateTouched(true); setForm({ ...form, dueDate: event.target.value }); }} />{!dueDateTouched && form.dueDate && <span className="mt-1 block text-xs text-slate-500">Auto: {DEFAULT_DELIVERY_DAYS} days after order date</span>}</Field>
-          <PickerField label="Customer *" actionLabel="New customer" onAction={() => setCreating('customer')}><select required aria-label="Customer" className="input-field" value={form.partyId} onChange={(event) => setForm({ ...form, partyId: event.target.value })}><option value="">Select customer</option>{parties.map((party) => <option key={party.id} value={party.id}>{party.name}{party.group ? ` · ${party.group}` : ""}</option>)}</select></PickerField>
-          <PickerField label="Supplier" actionLabel="New supplier" onAction={() => setCreating('supplier')}><select aria-label="Supplier" className="input-field" value={form.supplierId} onChange={(event) => setForm({ ...form, supplierId: event.target.value })}><option value="">Not assigned</option>{suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}</select></PickerField>
+          <PickerField label="Customer *" actionLabel="New customer" onAction={() => leaveFor('customer')}><select required aria-label="Customer" className="input-field" value={form.partyId} onChange={(event) => setForm({ ...form, partyId: event.target.value })}><option value="">Select customer</option>{parties.map((party) => <option key={party.id} value={party.id}>{party.name}{party.group ? ` · ${party.group}` : ""}</option>)}</select></PickerField>
+          <PickerField label="Supplier" actionLabel="New supplier" onAction={() => leaveFor('supplier')}><select aria-label="Supplier" className="input-field" value={form.supplierId} onChange={(event) => setForm({ ...form, supplierId: event.target.value })}><option value="">Not assigned</option>{suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}</select></PickerField>
           <Field label="Transport"><input className="input-field" value={form.transport} onChange={(event) => setForm({ ...form, transport: event.target.value })} /></Field>
           <Field label="Destination"><input className="input-field" value={form.destination} onChange={(event) => setForm({ ...form, destination: event.target.value })} /></Field>
           <Field label="Invoice details"><input className="input-field" value={form.invoiceDetails} onChange={(event) => setForm({ ...form, invoiceDetails: event.target.value })} /></Field>
@@ -1199,7 +1233,8 @@ function MasterOrderForm({ parties, suppliers, initialOrder, onPartyCreated, onS
         </div>
       </FormSection>
       <FormSection title="Color and size quantities" icon={Palette} trailing={<span className="rounded-lg bg-blue-50 px-2 py-1 text-xs font-bold text-blue-700">{total} pieces</span>}>
-        <fieldset disabled={quantityLocked} className="space-y-3">{colors.map((row, index) => <div key={index} className="rounded-xl border border-slate-200 p-3"><div className="mb-3 flex items-center gap-2"><input aria-label={`Color ${index + 1}`} className="input-field max-w-52" placeholder="Color, e.g. White" value={row.color} onChange={(event) => setColors((current) => current.map((entry, position) => position === index ? { ...entry, color: event.target.value } : entry))} /><span className="text-xs font-bold text-slate-600">{Object.values(row.sizes).reduce((sum, value) => sum + Number(value || 0), 0)} pcs</span>{colors.length > 1 && <button type="button" className="ml-auto text-xs font-bold text-red-600" onClick={() => setColors((current) => current.filter((_, position) => position !== index))}>Remove</button>}</div><div className="grid grid-cols-2 gap-2 min-[400px]:grid-cols-4 md:grid-cols-7">{sizeOptions.map((size) => <Field key={size} label={size}><input type="number" min="0" step="1" className="input-field px-2 text-center" value={row.sizes[size]} onChange={(event) => setColors((current) => current.map((entry, position) => position === index ? { ...entry, sizes: { ...entry.sizes, [size]: event.target.value } } : entry))} /></Field>)}</div></div>)}</fieldset>
+        <fieldset disabled={quantityLocked} className="space-y-3">{colors.map((row, index) => <div key={index} className="rounded-xl border border-slate-200 p-3"><div className="mb-3 flex items-center gap-2"><input aria-label={`Color ${index + 1}`} list="production-default-colors" autoComplete="off" className="input-field max-w-52" placeholder="Color, e.g. White" value={row.color} onChange={(event) => setColors((current) => current.map((entry, position) => position === index ? { ...entry, color: event.target.value } : entry))} /><span className="text-xs font-bold text-slate-600">{Object.values(row.sizes).reduce((sum, value) => sum + Number(value || 0), 0)} pcs</span>{colors.length > 1 && <button type="button" className="ml-auto text-xs font-bold text-red-600" onClick={() => setColors((current) => current.filter((_, position) => position !== index))}>Remove</button>}</div><div className="grid grid-cols-2 gap-2 min-[400px]:grid-cols-4 md:grid-cols-7">{sizeOptions.map((size) => <Field key={size} label={size}><input type="number" min="0" step="1" className="input-field px-2 text-center" value={row.sizes[size]} onChange={(event) => setColors((current) => current.map((entry, position) => position === index ? { ...entry, sizes: { ...entry.sizes, [size]: event.target.value } } : entry))} /></Field>)}</div></div>)}</fieldset>
+        <datalist id="production-default-colors">{DEFAULT_COLORS.filter((name) => !colors.some((row) => row.color.trim().toLowerCase() === name.toLowerCase())).map((name) => <option key={name} value={name} />)}</datalist>
         <button type="button" disabled={quantityLocked} className="btn-secondary mt-3 text-xs" onClick={() => setColors((current) => [...current, { color: '', sizes: Object.fromEntries(sizeOptions.map((size) => [size, ''])) }])}>Add color</button>
       </FormSection>
       <ProductionQuantityTotals rows={colors} />
@@ -1213,8 +1248,6 @@ function MasterOrderForm({ parties, suppliers, initialOrder, onPartyCreated, onS
       <FormActions saving={saving} onClose={onClose} submitLabel={initialOrder ? 'Save changes' : 'Save draft order'} />
       </fieldset>
     </form>
-    {creating === 'customer' && <CustomerFormModal onClose={() => setCreating(null)} onSaved={(party) => { onPartyCreated(party); setForm((current) => ({ ...current, partyId: party.id })); setCreating(null); }} />}
-    {creating === 'supplier' && <SupplierFormModal onClose={() => setCreating(null)} onSaved={(supplier) => { onSupplierCreated(supplier); setForm((current) => ({ ...current, supplierId: supplier.id })); setCreating(null); }} />}
   </Modal>;
 }
 
@@ -1280,77 +1313,33 @@ function OrderFormModal({ parties, suppliers, onPartyCreated, onSupplierCreated,
         <Field label="Production notes"><textarea rows={2} className="input-field resize-none" placeholder="Artwork, labels, packing or quality instructions" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></Field>
         <FormActions saving={saving} onClose={onClose} submitLabel="Create order" />
       </form>
-      {creating === 'customer' && <CustomerFormModal onClose={() => setCreating(null)} onSaved={(party) => { onPartyCreated(party); setForm((current) => ({ ...current, partyId: party.id })); setCreating(null); }} />}
+      {creating === 'customer' && <CustomerFormModal parties={parties} onClose={() => setCreating(null)} onSaved={(party, keepOpen) => { onPartyCreated(party); setForm((current) => ({ ...current, partyId: party.id })); if (!keepOpen) setCreating(null); }} />}
       {creating === 'supplier' && <SupplierFormModal onClose={() => setCreating(null)} onSaved={(supplier) => { onSupplierCreated(supplier); setForm((current) => ({ ...current, supplierId: supplier.id })); setCreating(null); }} />}
     </Modal>
   );
 }
 
+/** "New supplier" / "Add supplier" open the same Add supplier form as the Suppliers page. */
 function SupplierFormModal({ onClose, onSaved }: { onClose: () => void; onSaved: (supplier: Supplier) => void }) {
-  const [form, setForm] = useState({ name: '', contactName: '', phone: '', email: '', gstin: '', address: '', notes: '' });
-  const [saving, setSaving] = useState(false); const [error, setError] = useState('');
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (saving) return; setSaving(true); setError('');
-    try {
-      const { data } = await api.post<Supplier>('/suppliers', Object.fromEntries(Object.entries(form).map(([key, value]) => [key, value.trim() || undefined])));
-      onSaved(data);
-    } catch (saveError: unknown) { setError(getApiError(saveError, 'Could not add supplier.')); } finally { setSaving(false); }
-  }
-  return (
-    <Modal title="Add supplier" onClose={onClose}>
-      <form onSubmit={submit} className="space-y-3.5">
-        {error && <FormError message={error} />}
-        <Field label="Supplier / unit name *"><input required autoFocus className="input-field" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
-        <div className="grid gap-3 sm:grid-cols-2"><Field label="Contact person"><input className="input-field" value={form.contactName} onChange={(e) => setForm({ ...form, contactName: e.target.value })} /></Field><Field label="Phone"><input type="tel" className="input-field" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></Field></div>
-        <div className="grid gap-3 sm:grid-cols-2"><Field label="Email"><input type="email" className="input-field" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field><Field label="GSTIN"><input maxLength={15} className="input-field uppercase" value={form.gstin} onChange={(e) => setForm({ ...form, gstin: e.target.value.toUpperCase() })} /></Field></div>
-        <Field label="Address"><textarea rows={2} className="input-field resize-none" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} /></Field>
-        <Field label="Description (what they supply)"><textarea rows={3} className="input-field resize-none" placeholder="e.g. Supplies fabric, handles stitching for polo T-shirts, specialises in bulk printing…" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></Field>
-        <FormActions saving={saving} onClose={onClose} submitLabel="Save supplier" />
-      </form>
-    </Modal>
-  );
+  return <SupplierEditor supplier={null} onClose={onClose} onSaved={(supplier) => onSaved(supplier)} />;
 }
 
-const GSTIN_PATTERN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
-
-function CustomerFormModal({ onClose, onSaved }: { onClose: () => void; onSaved: (party: Party) => void }) {
-  const [form, setForm] = useState({ name: '', phone: '', email: '', gstin: '', billingAddr: '', notes: '' });
-  const [saving, setSaving] = useState(false); const [error, setError] = useState('');
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (saving) return;
-    const gstin = form.gstin.trim().toUpperCase();
-    if (!form.name.trim()) { setError('Enter the customer name.'); return; }
-    if (gstin && !GSTIN_PATTERN.test(gstin)) { setError('Enter a valid 15-character GSTIN.'); return; }
-    setSaving(true); setError('');
-    try {
-      const phone = form.phone.trim() || undefined;
-      const { data } = await api.post<Party>('/parties', {
-        name: form.name.trim(),
-        phone,
-        whatsappNumber: phone,
-        email: form.email.trim().toLowerCase() || undefined,
-        gstType: gstin ? 'REGISTERED_REGULAR' : 'UNREGISTERED',
-        gstin: gstin || undefined,
-        billingAddr: form.billingAddr.trim() || undefined,
-        notes: form.notes.trim() || undefined,
-      });
-      onSaved(data);
-    } catch (saveError: unknown) { setError(getApiError(saveError, 'Could not add customer.')); } finally { setSaving(false); }
-  }
-  return (
-    <Modal title="Add customer" onClose={onClose}>
-      <form onSubmit={submit} className="space-y-3.5">
-        {error && <FormError message={error} />}
-        <Field label="Customer name *"><input required autoFocus className="input-field" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
-        <div className="grid gap-3 sm:grid-cols-2"><Field label="Phone"><input type="tel" className="input-field" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></Field><Field label="Email"><input type="email" className="input-field" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field></div>
-        <Field label="GSTIN"><input maxLength={15} className="input-field uppercase" value={form.gstin} onChange={(e) => setForm({ ...form, gstin: e.target.value.toUpperCase() })} /></Field>
-        <Field label="Billing address"><textarea rows={2} className="input-field resize-none" value={form.billingAddr} onChange={(e) => setForm({ ...form, billingAddr: e.target.value })} /></Field>
-        <Field label="Notes"><textarea rows={2} className="input-field resize-none" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></Field>
-        <FormActions saving={saving} onClose={onClose} submitLabel="Save customer" />
-      </form>
-    </Modal>
-  );
+/**
+ * "New customer" / "Add customer" open the same Add Party form as the Parties page (code, GST & address, credit, etc.).
+ * `keepOpen` is true after "Save & New": the party is added, and the form stays open for the next one.
+ */
+function CustomerFormModal({ parties, onClose, onSaved }: { parties: Party[]; onClose: () => void; onSaved: (party: Party, keepOpen?: boolean) => void }) {
+  return <PartyFormModal party={null} takenCodes={codeSet(parties)} initialTab="profile" onClose={onClose} onSaved={onSaved} />;
 }
+
+/** Common garment colours offered while typing a colour name; any other name can still be typed. */
+const DEFAULT_COLORS = [
+  'White', 'Off White', 'Cream', 'Ivory', 'Beige', 'Black', 'Charcoal', 'Grey', 'Light Grey', 'Grey Melange', 'Silver',
+  'Navy Blue', 'Royal Blue', 'Sky Blue', 'Light Blue', 'Denim Blue', 'Teal', 'Turquoise', 'Aqua',
+  'Red', 'Maroon', 'Wine', 'Burgundy', 'Pink', 'Baby Pink', 'Rose', 'Peach', 'Coral', 'Orange', 'Rust',
+  'Yellow', 'Lemon Yellow', 'Mustard', 'Gold', 'Green', 'Bottle Green', 'Olive Green', 'Parrot Green', 'Mint Green', 'Sea Green',
+  'Purple', 'Lavender', 'Lilac', 'Violet', 'Magenta', 'Brown', 'Chocolate', 'Coffee', 'Tan', 'Khaki', 'Camel',
+];
 
 function StageFormModal({ orderId, stage, nextStage, onClose, onSaved }: { orderId: string; stage: ProductionStage; nextStage?: ProductionStage; onClose: () => void; onSaved: (order: ProductionOrder) => void }) {
   const meta = STAGE_META[stage.type];

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { api, getApiError } from '@/lib/api';
+import { api, getApiError, getCached } from '@/lib/api';
 import type { PartyGroup } from '@/types';
 
 export default function PartyGroupSelect({ value, legacyName, onChange, addLabel = "+ Add Party Group", addHref }: { value: string; legacyName?: string; onChange: (id: string, name: string) => void; addLabel?: string; addHref?: string }) {
@@ -15,7 +15,7 @@ export default function PartyGroupSelect({ value, legacyName, onChange, addLabel
 
   async function load() {
     setLoading(true); setError('');
-    try { setGroups((await api.get<PartyGroup[]>('/party-groups')).data); }
+    try { setGroups((await getCached<PartyGroup[]>('/party-groups')).data); }
     catch (reason) { setError(getApiError(reason, 'Could not load party groups.')); }
     finally { setLoading(false); }
   }

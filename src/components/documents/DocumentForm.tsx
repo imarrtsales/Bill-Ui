@@ -21,13 +21,13 @@ import {
   FileText,
   Loader2,
   Mail,
-  MessageCircle,
   Plus,
   PlusCircle,
   ScanLine,
   Trash2,
   X,
 } from 'lucide-react';
+import WhatsAppIcon from '@/components/icons/WhatsAppIcon';
 import Modal from '@/components/Modal';
 import { api, getActiveBusinessId, getAllPages, getApiError, setActiveBusinessId } from '@/lib/api';
 import { useFormDirty, useUnsavedChanges } from '@/lib/navigation';
@@ -1237,7 +1237,7 @@ export default function DocumentForm({
               <button type="button" role="menuitem" onClick={() => void submit('ISSUED', 'pdf')}><Download size={16} /><span>PDF<small>Download printable PDF</small></span></button>
               <button type="button" role="menuitem" onClick={() => void submit('ISSUED', 'document')}><FileIcon size={16} /><span>Document<small>Download editable Word file</small></span></button>
               <button type="button" role="menuitem" onClick={() => void submit('ISSUED', 'excel')}><FileSpreadsheet size={16} /><span>Excel<small>Download spreadsheet</small></span></button>
-              <button type="button" role="menuitem" onClick={() => void submit('ISSUED', 'whatsapp')}><MessageCircle size={16} /><span>WhatsApp<small>{`Share with ${partyLabel.toLowerCase()}`}</small></span></button>
+              <button type="button" role="menuitem" onClick={() => void submit('ISSUED', 'whatsapp')}><WhatsAppIcon size={16} /><span>WhatsApp<small>{`Share with ${partyLabel.toLowerCase()}`}</small></span></button>
               <button type="button" role="menuitem" onClick={() => void submit('ISSUED', 'email')}><Mail size={16} /><span>Email<small>{`Send to ${partyLabel.toLowerCase()} email`}</small></span></button>
             </div>
           )}

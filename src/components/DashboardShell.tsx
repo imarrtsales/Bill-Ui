@@ -33,6 +33,8 @@ const PAGE_META: Record<string, { title: string; section: string }> = {
   '/settings': { title: 'Settings', section: 'Administration' },
   '/security': { title: 'Security', section: 'Administration' },
   '/team': { title: 'Team', section: 'Administration' },
+  '/settings/security': { title: 'Security', section: 'Settings' },
+  '/settings/team': { title: 'Team & permissions', section: 'Settings' },
   '/businesses': { title: 'Companies & branches', section: 'Workspace' },
   '/cash-banks': { title: 'Cash & Banks', section: 'Finance' },
 };
@@ -65,8 +67,8 @@ export default function DashboardShell({ children, contentClassName = '' }: { ch
           router.replace('/login');
           return;
         }
-        if (currentUser.mfaEnabled && !currentUser.mfaVerified && pathname !== '/security') {
-          router.replace('/security');
+        if (currentUser.mfaEnabled && !currentUser.mfaVerified && pathname !== '/settings/security') {
+          router.replace('/settings/security');
           return;
         }
         setUser(currentUser);

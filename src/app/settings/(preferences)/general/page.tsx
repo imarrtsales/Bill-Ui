@@ -12,7 +12,6 @@ export default function GeneralSettingsPage() {
   return (
     <>
       <SettingsCard title="Business behaviour" description="Core toggles that affect how invoices and items behave app-wide." icon={<SlidersHorizontal size={17} />}>
-        <ToggleRow label="Enable TIN number" description="Show a TIN field on business and party profiles, and print it on invoices." checked={value.tinNumber} onChange={(checked) => update('tinNumber', checked)} />
         <ToggleRow label="Enable item description" description="Show a free-text description field on items and in the item list." checked={value.itemDescription} onChange={(checked) => update('itemDescription', checked)} />
         <ToggleRow label="Compress images" description="Automatically compress uploaded production and attachment images to save space." checked={value.compressImages} onChange={(checked) => update('compressImages', checked)} />
         <ToggleRow label="Show owner's name on print" description="Print the business owner's name as the authorised signatory on invoices and documents." checked={value.ownerNameOnPrint} onChange={(checked) => update('ownerNameOnPrint', checked)} />

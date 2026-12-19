@@ -1,0 +1,10 @@
+node_modules
+.next
+.work
+.superdesign
+docs
+out
+build
+coverage
+bun.lock
+*.tsbuildinfo

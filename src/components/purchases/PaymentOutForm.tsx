@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Calculator, Camera, ChevronDown, FileText, Loader2, Mail, MessageCircle, Paperclip, Plus, Settings, X } from "lucide-react";
+import { Calculator, Camera, ChevronDown, FileText, Link2, Loader2, Mail, Paperclip, Plus, Settings, X } from "lucide-react";
+import WhatsAppIcon from '@/components/icons/WhatsAppIcon';
 import Modal from "@/components/Modal";
 import QuickCalculator from "@/components/QuickCalculator";
 import { MenuButton, Popover } from "@/components/PopoverMenu";
@@ -86,6 +87,7 @@ export default function PaymentOutForm({
   const [files, setFiles] = useState<NewFile[]>([]);
   const [existingFiles, setExistingFiles] = useState<NonNullable<PaymentOutReceipt["attachments"]>>([]);
   const [calculatorOpen, setCalculatorOpen] = useState(false);
+  const [linkOpen, setLinkOpen] = useState(false);
   const [saving, setSaving] = useState<"" | "save" | ShareTarget>("");
   const [error, setError] = useState("");
   const requestId = useRef(newKey());
@@ -309,9 +311,9 @@ export default function PaymentOutForm({
   return (
     <Modal title={editing ? "Edit Payment-Out" : "Payment-Out"} onClose={onClose} size="xl" className="!max-w-[1080px]">
       <div className="space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+        <div className="relative flex flex-wrap items-center justify-end gap-1 border-b border-slate-100 pb-3">
           {businesses.length > 1 && !editing ? (
-            <label className="relative inline-flex items-center gap-2">
+            <label className="relative mr-2 inline-flex items-center gap-2">
               <span aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-100 text-xs font-bold text-blue-700">{(company?.name ?? "C").charAt(0).toUpperCase()}</span>
               <select
                 aria-label="Company for this payment"
@@ -324,9 +326,9 @@ export default function PaymentOutForm({
               <ChevronDown size={16} aria-hidden="true" className="pointer-events-none absolute right-0 text-slate-500" />
             </label>
           ) : (
-            <span className="text-sm font-semibold text-slate-700">{company?.name ?? ""}</span>
+            <span className="mr-2 text-sm font-semibold text-slate-700">{company?.name ?? ""}</span>
           )}
-          <div className="relative flex items-center gap-1">
+          <div className="flex items-center gap-1">
             <button type="button" aria-label="Calculator" title="Calculator" onClick={() => setCalculatorOpen((open) => !open)} className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800">
               <Calculator size={18} />
             </button>
@@ -448,6 +450,16 @@ export default function PaymentOutForm({
                 <span className="font-bold text-slate-800">Total</span>
                 <span className="text-right text-lg font-extrabold text-blue-600">{formatCurrency(editing ? receipt?.total ?? 0 : fromPaise(totalPaise))}</span>
               </div>
+              {!editing && (
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <button type="button" disabled={!supplierId || loadingBills} onClick={() => setLinkOpen(true)} title={supplierId ? "Choose the bills this payment settles" : "Select a party first"} className="inline-flex h-10 items-center gap-2 rounded-lg border border-blue-300 bg-white px-4 text-xs font-bold uppercase tracking-wide text-blue-700 hover:bg-blue-50 disabled:opacity-50">
+                    <Link2 size={16} aria-hidden="true" /> Link Payment
+                  </button>
+                  <span className="text-right text-xs text-slate-500">
+                    {!supplierId ? "" : allocation.size ? `${allocation.size} ${allocation.size === 1 ? "bill" : "bills"} linked` : bills.length ? "Not linked yet" : "No open bills"}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -458,64 +470,35 @@ export default function PaymentOutForm({
               Settled: {receipt.bills.map((bill) => `${bill.referenceNumber || bill.documentNumber} (${formatCurrency(bill.settled)})`).join(" · ")}
             </div>
           )
-        ) : supplierId && bills.length > 0 && (
-          <section className="rounded-xl border border-slate-200">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-2.5">
-              <h3 className="text-xs font-bold uppercase tracking-wide text-slate-600">Bills to settle</h3>
-              <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600">
-                <input
-                  type="checkbox"
-                  checked={autoAllocate}
-                  onChange={(event) => {
-                    setAutoAllocate(event.target.checked);
-                    if (!event.target.checked) setManual(Object.fromEntries([...oldestFirst(bills, totalPaise)].map(([id, paise]) => [id, String(fromPaise(paise))])));
-                  }}
-                />
-                Settle oldest bills first
-              </label>
-            </div>
-            <div className="max-h-60 overflow-auto">
-              <table className="w-full min-w-[620px] text-xs">
-                <thead className="sticky top-0 bg-slate-50 text-left text-caption uppercase tracking-wider text-slate-500">
-                  <tr>
-                    <th className="px-4 py-2">Bill</th>
-                    <th className="px-4 py-2">Date</th>
-                    <th className="px-4 py-2">Due</th>
-                    <th className="px-4 py-2 text-right">Outstanding</th>
-                    <th className="px-4 py-2 text-right">Settling now</th>
-                    <th className="px-4 py-2 text-right">Left after</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {bills.map((bill) => {
-                    const settling = allocation.get(bill.id) ?? 0;
-                    const overdue = bill.dueDate && bill.dueDate.slice(0, 10) < today();
-                    return (
-                      <tr key={bill.id} className={settling ? "bg-blue-50/40" : ""}>
-                        <td className="px-4 py-2 font-semibold text-slate-800">{bill.referenceNumber || bill.documentNumber}</td>
-                        <td className="px-4 py-2 text-slate-500">{formatDate(bill.issueDate)}</td>
-                        <td className={`px-4 py-2 ${overdue ? "font-semibold text-red-600" : "text-slate-500"}`}>{bill.dueDate ? formatDate(bill.dueDate) : "—"}</td>
-                        <td className="px-4 py-2 text-right text-slate-700">{formatCurrency(bill.outstanding)}</td>
-                        <td className="px-4 py-2 text-right">
-                          {autoAllocate ? (
-                            <span className="font-semibold text-blue-700">{settling ? formatCurrency(fromPaise(settling)) : "—"}</span>
-                          ) : (
-                            <input aria-label={`Amount to settle on ${bill.referenceNumber || bill.documentNumber}`} type="number" min="0" max={bill.outstanding} step="0.01" value={manual[bill.id] ?? ""} onChange={(event) => setManual((current) => ({ ...current, [bill.id]: event.target.value }))} className="h-8 w-28 rounded-md border border-slate-300 px-2 text-right outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" />
-                          )}
-                        </td>
-                        <td className="px-4 py-2 text-right text-slate-500">{formatCurrency(Math.max(0, fromPaise(toPaise(bill.outstanding) - settling)))}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+        ) : supplierId && allocation.size > 0 && (
+          <div className="rounded-xl border border-blue-100 bg-blue-50 px-4 py-2.5 text-xs text-slate-700">
+            <strong>Linked to:</strong>{" "}
+            {bills.filter((bill) => allocation.has(bill.id)).map((bill) => `${bill.referenceNumber || bill.documentNumber} (${formatCurrency(fromPaise(allocation.get(bill.id) ?? 0))})`).join(" · ")}
             {!autoAllocate && allocatedPaise !== totalPaise && (
-              <p className="border-t border-slate-100 px-4 py-2 text-xs font-semibold text-amber-700">
-                {allocatedPaise < totalPaise ? `${formatCurrency(fromPaise(totalPaise - allocatedPaise))} still to place on bills.` : `${formatCurrency(fromPaise(allocatedPaise - totalPaise))} more than paid plus discount.`}
-              </p>
+              <span className="ml-2 font-semibold text-amber-700">
+                {allocatedPaise < totalPaise ? `${formatCurrency(fromPaise(totalPaise - allocatedPaise))} still to link.` : `${formatCurrency(fromPaise(allocatedPaise - totalPaise))} more than paid plus discount.`}
+              </span>
             )}
-          </section>
+          </div>
+        )}
+
+        {linkOpen && (
+          <LinkPaymentModal
+            supplierName={supplierName}
+            bills={bills}
+            totalPaise={totalPaise}
+            autoAllocate={autoAllocate}
+            manual={manual}
+            onClose={() => setLinkOpen(false)}
+            onApply={(auto, nextManual) => {
+              setAutoAllocate(auto);
+              setManual(nextManual);
+              // Nothing entered yet: the bills picked set the amount paid.
+              const linked = Object.values(nextManual).reduce((sum, value) => sum + toPaise(value), 0);
+              if (!auto && !split && totalPaise === 0 && linked > 0) setPaid(String(fromPaise(linked)));
+              setLinkOpen(false);
+            }}
+          />
         )}
 
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-4">
@@ -527,7 +510,7 @@ export default function PaymentOutForm({
             <Popover label="More share options" align="right" trigger={() => <span className="flex h-full items-center border-l border-blue-200 px-2 hover:bg-blue-50"><ChevronDown size={16} /></span>}>
               {(close) => (
                 <div role="menu" className="w-56 py-1">
-                  <MenuButton icon={<MessageCircle size={15} />} onClick={() => { close(); void save("whatsapp"); }}>Save &amp; share on WhatsApp</MenuButton>
+                  <MenuButton icon={<WhatsAppIcon size={15} />} onClick={() => { close(); void save("whatsapp"); }}>Save &amp; share on WhatsApp</MenuButton>
                   <MenuButton icon={<Mail size={15} />} onClick={() => { close(); void save("email"); }}>Save &amp; email supplier</MenuButton>
                 </div>
               )}
@@ -537,6 +520,116 @@ export default function PaymentOutForm({
             {saving === "save" && <Loader2 size={16} className="animate-spin" />}
             {saving === "save" ? "Saving..." : "Save"}
           </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/**
+ * "Link Payment": choose which of the supplier's open bills this payment settles. Works on a copy and applies
+ * it on Done, so Cancel leaves the form as it was. Ticking a bill fills what is still unlinked of the amount
+ * paid (or the bill's full balance when no amount is entered yet).
+ */
+function LinkPaymentModal({ supplierName, bills, totalPaise, autoAllocate, manual, onClose, onApply }: {
+  supplierName: string;
+  bills: OpenPurchaseBill[];
+  totalPaise: number;
+  autoAllocate: boolean;
+  manual: Record<string, string>;
+  onClose: () => void;
+  onApply: (auto: boolean, manual: Record<string, string>) => void;
+}) {
+  const [auto, setAuto] = useState(autoAllocate);
+  const [draft, setDraft] = useState<Record<string, string>>(manual);
+  const asManual = () => Object.fromEntries([...oldestFirst(bills, totalPaise)].map(([id, paise]) => [id, String(fromPaise(paise))]));
+  const allocation = auto ? oldestFirst(bills, totalPaise) : new Map(Object.entries(draft).filter(([, value]) => toPaise(value) > 0).map(([id, value]) => [id, toPaise(value)]));
+  const linkedPaise = [...allocation.values()].reduce((sum, value) => sum + value, 0);
+  const payablePaise = bills.reduce((sum, bill) => sum + toPaise(bill.outstanding), 0);
+
+  function tick(bill: OpenPurchaseBill, on: boolean) {
+    const base = auto ? asManual() : draft;
+    setAuto(false);
+    if (!on) return setDraft({ ...base, [bill.id]: "" });
+    const others = Object.entries(base).filter(([id]) => id !== bill.id).reduce((sum, [, value]) => sum + toPaise(value), 0);
+    const left = totalPaise - others;
+    const fill = totalPaise > 0 && left > 0 ? Math.min(toPaise(bill.outstanding), left) : toPaise(bill.outstanding);
+    setDraft({ ...base, [bill.id]: String(fromPaise(fill)) });
+  }
+
+  return (
+    <Modal title="Link Payment" onClose={onClose} size="lg">
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <p className="text-slate-600">Party: <strong className="text-slate-800">{supplierName || "Supplier"}</strong></p>
+          <p className="text-slate-600">Payable: <strong className="text-red-600">{formatCurrency(fromPaise(payablePaise))}</strong></p>
+        </div>
+
+        {bills.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center">
+            <p className="text-sm font-semibold text-slate-700">{supplierName || "This party"} has no unpaid purchase bills.</p>
+            <p className="mt-1 text-xs text-slate-500">A payment out settles purchase bills. Issue a purchase bill for this supplier first.</p>
+            <Link href="/purchases/bills/new" className="mt-3 inline-flex h-9 items-center gap-2 rounded-lg bg-blue-600 px-4 text-xs font-bold text-white hover:bg-blue-700"><Plus size={14} aria-hidden="true" /> New purchase bill</Link>
+          </div>
+        ) : (
+          <section className="rounded-xl border border-slate-200">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-2.5">
+              <h3 className="text-xs font-bold uppercase tracking-wide text-slate-600">Open bills</h3>
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600">
+                <input type="checkbox" checked={auto} onChange={(event) => { setAuto(event.target.checked); if (!event.target.checked) setDraft(asManual()); }} />
+                Settle oldest bills first
+              </label>
+            </div>
+            <div className="max-h-80 overflow-auto">
+              <table className="w-full min-w-[620px] text-xs">
+                <thead className="sticky top-0 bg-slate-50 text-left text-caption uppercase tracking-wider text-slate-500">
+                  <tr>
+                    <th className="w-10 px-4 py-2"><span className="sr-only">Link</span></th>
+                    <th className="px-2 py-2">Bill</th>
+                    <th className="px-4 py-2">Date</th>
+                    <th className="px-4 py-2">Due</th>
+                    <th className="px-4 py-2 text-right">Outstanding</th>
+                    <th className="px-4 py-2 text-right">Linked amount</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {bills.map((bill) => {
+                    const name = bill.referenceNumber || bill.documentNumber;
+                    const linked = allocation.get(bill.id) ?? 0;
+                    const overdue = bill.dueDate && bill.dueDate.slice(0, 10) < today();
+                    return (
+                      <tr key={bill.id} className={linked ? "bg-blue-50" : ""}>
+                        <td className="px-4 py-2"><input type="checkbox" aria-label={`Link ${name}`} checked={linked > 0} onChange={(event) => tick(bill, event.target.checked)} /></td>
+                        <td className="px-2 py-2 font-semibold text-slate-800">{name}</td>
+                        <td className="px-4 py-2 text-slate-500">{formatDate(bill.issueDate)}</td>
+                        <td className={`px-4 py-2 ${overdue ? "font-semibold text-red-600" : "text-slate-500"}`}>{bill.dueDate ? formatDate(bill.dueDate) : "—"}</td>
+                        <td className="px-4 py-2 text-right text-slate-700">{formatCurrency(bill.outstanding)}</td>
+                        <td className="px-4 py-2 text-right">
+                          {auto ? (
+                            <span className="font-semibold text-blue-700">{linked ? formatCurrency(fromPaise(linked)) : "—"}</span>
+                          ) : (
+                            <input aria-label={`Amount linked to ${name}`} type="number" min="0" max={bill.outstanding} step="0.01" value={draft[bill.id] ?? ""} onChange={(event) => setDraft((current) => ({ ...current, [bill.id]: event.target.value }))} className="h-8 w-28 rounded-md border border-slate-300 px-2 text-right outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" />
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-4 py-2.5 text-xs">
+              <span className="text-slate-600">Linked: <strong className="text-slate-800">{formatCurrency(fromPaise(linkedPaise))}</strong>{totalPaise > 0 && <> of <strong className="text-slate-800">{formatCurrency(fromPaise(totalPaise))}</strong> paid plus discount</>}</span>
+              {auto && totalPaise === 0 && <span className="font-semibold text-amber-700">Enter the amount paid, or untick &quot;Settle oldest bills first&quot; and tick bills.</span>}
+              {!auto && totalPaise > 0 && linkedPaise !== totalPaise && (
+                <span className="font-semibold text-amber-700">{linkedPaise < totalPaise ? `${formatCurrency(fromPaise(totalPaise - linkedPaise))} still to link.` : `${formatCurrency(fromPaise(linkedPaise - totalPaise))} more than paid plus discount.`}</span>
+              )}
+            </div>
+          </section>
+        )}
+
+        <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+          <button type="button" onClick={onClose} className="btn-secondary">Cancel</button>
+          <button type="button" disabled={!bills.length} onClick={() => onApply(auto, auto ? {} : draft)} className="btn-primary min-w-24">Done</button>
         </div>
       </div>
     </Modal>

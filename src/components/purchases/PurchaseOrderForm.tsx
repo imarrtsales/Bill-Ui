@@ -13,13 +13,13 @@ import {
   FileText,
   Loader2,
   Mail,
-  MessageCircle,
   Plus,
   PlusCircle,
   Printer,
   Trash2,
   X,
 } from 'lucide-react';
+import WhatsAppIcon from '@/components/icons/WhatsAppIcon';
 import TransactionDetailsFields, { emptyTransactionDetails, transactionDetailsPayload } from '@/components/TransactionDetailsFields';
 import { TrackingBlanks, TrackingCells, TrackingHeaders } from '@/components/TrackingCells';
 import { toast } from '@/components/ToastProvider';
@@ -703,7 +703,7 @@ export default function PurchaseOrderForm({ orderId, duplicateId }: { orderId?: 
             {shareMenuOpen && (
               <div className={styles.shareMenu} role="menu">
                 <button type="button" role="menuitem" onClick={() => void submit('SENT', 'print')}><Printer size={16} /><span>Print<small>Save and print the order</small></span></button>
-                <button type="button" role="menuitem" onClick={() => void submit('SENT', 'whatsapp')}><MessageCircle size={16} /><span>WhatsApp<small>Send to the supplier</small></span></button>
+                <button type="button" role="menuitem" onClick={() => void submit('SENT', 'whatsapp')}><WhatsAppIcon size={16} /><span>WhatsApp<small>Send to the supplier</small></span></button>
                 <button type="button" role="menuitem" onClick={() => void submit('SENT', 'email')}><Mail size={16} /><span>Email<small>Send to the supplier email</small></span></button>
               </div>
             )}

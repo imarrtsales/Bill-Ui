@@ -1,11 +1,15 @@
 {
   "extends": "next/core-web-vitals",
+  "rules": {
+    "react/button-has-type": "error"
+  },
   "overrides": [
     {
       "files": [
-        "src/app/security/page.tsx",
+        "src/app/settings/(account)/security/page.tsx",
         "src/app/settings/(preferences)/print/page.tsx",
-        "src/components/settings/PrintPreview.tsx"
+        "src/components/settings/PrintPreview.tsx",
+        "src/components/invoices/InvoiceDocument.tsx"
       ],
       "rules": {
         "@next/next/no-img-element": "off"

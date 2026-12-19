@@ -13,6 +13,7 @@ import { computeBilling } from '@/lib/billing';
 import { localDate } from '@/lib/business-report';
 import { downloadCsv } from '@/lib/export';
 import { formatCurrency, formatDate } from '@/lib/format';
+import { printTableNear } from '@/lib/printSheet';
 import type { Expense, ExpenseCategory } from '@/types';
 
 const METHODS = [['cash', 'Cash'], ['upi', 'UPI'], ['cheque', 'Cheque'], ['bank_transfer', 'Bank transfer'], ['other', 'Other']] as const;
@@ -216,7 +217,7 @@ export default function GeneralExpenseRegister() {
                     <Search size={14} aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
                     <input aria-label="Search expenses" value={expenseQuery} onChange={(event) => setExpenseQuery(event.target.value)} placeholder="Search" className="input-field h-8 w-44 !pl-8 text-xs" />
                   </label>
-                  <button type="button" onClick={() => window.print()} aria-label="Print expenses" title="Print" className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100"><Printer size={16} /></button>
+                  <button type="button" onClick={(event) => void printTableNear(event.currentTarget, 'Expenses', [['Category', selected.name], ['Search', expenseQuery.trim()]])} aria-label="Print expenses" title="Print" className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100"><Printer size={16} /></button>
                   <button type="button" onClick={exportRows} disabled={!shown.length} aria-label="Export expenses" title="Export to Excel (CSV)" className="flex h-8 w-8 items-center justify-center rounded-lg text-emerald-700 hover:bg-slate-100 disabled:opacity-40"><FileSpreadsheet size={16} /></button>
                 </div>
               </div>
@@ -355,7 +356,7 @@ function CategoryModal({ category, onClose, onSaved }: { category?: ExpenseCateg
         {category && category.count > 0 && <p className="text-xs text-slate-500">Its {category.count} {category.count === 1 ? 'expense moves' : 'expenses move'} to the new name too.</p>}
         <div className="flex justify-end gap-2">
           <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
-          <button className="btn-primary" disabled={saving}>{saving ? 'Saving...' : category ? 'Rename' : 'Add Category'}</button>
+          <button type="submit" className="btn-primary" disabled={saving}>{saving ? 'Saving...' : category ? 'Rename' : 'Add Category'}</button>
         </div>
       </form>
     </Modal>
@@ -530,7 +531,7 @@ function ExpenseModal({ categories, initialCategory, onClose, onSaved }: { categ
           </div>
           <div className="flex gap-2">
             <button type="button" className="btn-secondary" disabled={saving} onClick={onClose}>Cancel</button>
-            <button className="btn-primary" disabled={saving}>{saving ? 'Saving...' : 'Save Expense'}</button>
+            <button type="submit" className="btn-primary" disabled={saving}>{saving ? 'Saving...' : 'Save Expense'}</button>
           </div>
         </div>
       </form>

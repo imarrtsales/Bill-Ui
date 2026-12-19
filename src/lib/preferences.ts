@@ -1,4 +1,4 @@
-import { api, getActiveBusinessId, getApiError, onWorkspaceChanged } from '@/lib/api';
+import { api, apiCacheVersion, getActiveBusinessId, getApiError, onWorkspaceChanged } from '@/lib/api';
 import {
   ITEM_TABLE_COLUMN_DEFAULTS,
   REGULAR_PRINT_DEFAULTS,
@@ -169,10 +169,24 @@ function replaceSnapshot(snapshot: Snapshot, businessId = getActiveBusinessId())
   return changedSections.length > 0;
 }
 
-/** Loads the company's preferences from the server. Resolves true when they differ from the local copy. */
-export async function syncPreferences(): Promise<boolean> {
+/**
+ * Loads the company's preferences from the server. Resolves true when they differ from the local copy.
+ * Callers at the same moment (the app shell and a settings page) share one request, unless something was saved
+ * since it started: then a new one is made, so a caller that just saved never gets the older values.
+ */
+export function syncPreferences(): Promise<boolean> {
   const businessId = getActiveBusinessId();
-  if (!businessId) return false;
+  if (!businessId) return Promise.resolve(false);
+  const version = apiCacheVersion();
+  const running = syncing.get(businessId);
+  if (running && running.version === version) return running.sync;
+  const sync = loadPreferences(businessId).finally(() => { if (syncing.get(businessId)?.sync === sync) syncing.delete(businessId); });
+  syncing.set(businessId, { version, sync });
+  return sync;
+}
+
+const syncing = new Map<string, { version: number; sync: Promise<boolean> }>();
+async function loadPreferences(businessId: string): Promise<boolean> {
   const revision = revisions.get(businessId) ?? 0;
   const { data } = await api.get<unknown>(`/businesses/${businessId}/preferences`);
   if (revision !== (revisions.get(businessId) ?? 0) || pending.has(businessId) || inFlight.has(businessId)) return false;

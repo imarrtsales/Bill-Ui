@@ -32,6 +32,7 @@ import {
 } from "@/components/ContentState";
 
 import {
+  clearApiCache,
   getAllPages,
   getApiError,
 } from "@/lib/api";
@@ -343,7 +344,7 @@ export default function ReportsPage() {
             <button
               type="button"
               onClick={() =>
-                void loadReports()
+                { clearApiCache(); void loadReports(); }
               }
               className="
                 group

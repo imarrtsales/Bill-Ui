@@ -15,14 +15,12 @@ import {
   Landmark,
   LayoutDashboard,
   LogOut,
-  MapPin,
   Package,
   Plus,
   ReceiptText,
   Settings,
   ShieldCheck,
   ShoppingCart,
-  UserCog,
   Users,
   X,
 } from 'lucide-react';
@@ -35,14 +33,14 @@ import {
   getAllPages,
   getActiveBranchId,
   getActiveBusinessId,
-  getActiveWorkspaceBranchId,
   onWorkspaceChanged,
   resetSession,
   setActiveBusinessId,
   setActiveBranchId,
   setActiveWorkspaceBranchId,
 } from '@/lib/api';
-import type { Branch, Business, Role, WorkspaceBranch } from '@/types';
+import type { Branch, Business, Role } from '@/types';
+import { switchCompany } from '@/lib/switchCompany';
 import { formatRoleLabel } from '@/lib/format';
 import { toast } from '@/components/ToastProvider';
 
@@ -56,7 +54,7 @@ type NavItem = {
 const NAV_ITEMS: NavItem[] = [
   { href: '/dashboard', label: 'Home', icon: LayoutDashboard },
   { href: '/parties', label: 'Parties', icon: Users, children: [{ href: '/parties/details', label: 'Party Details' }, { href: '/parties/groups', label: 'Party Groups' }] },
-  { href: '/items', label: 'Items', icon: Package, children: [{ href: '/items', label: 'Item Details' }, { href: '/inventory', label: 'Godown Management' }, { href: '/inventory/godowns', label: 'Godowns' }, { href: '/inventory/adjustments', label: 'Adjustments & Transfers' }] },
+  { href: '/items', label: 'Items', icon: Package, children: [{ href: '/items', label: 'Item Details' }, { href: '/inventory', label: 'Godown Management' }] },
 
   {
     href: '/sales',
@@ -89,27 +87,10 @@ const NAV_ITEMS: NavItem[] = [
   },
   { href: '/cash-banks', label: 'Cash & Bank', icon: Landmark, children: [{ href: '/cash-banks', label: 'Bank Accounts' }, { href: '/cash-banks/cash', label: 'Cash In Hand' }, { href: '/cash-banks/cheques', label: 'Cheques' }, { href: '/cash-banks/loans', label: 'Loan Accounts' }] },
   { href: '/reports', label: 'Reports', icon: BarChart3 },
-  {
-    href: '/settings',
-    label: 'Settings',
-    icon: Settings,
-    children: [
-      { href: '/settings/general', label: 'General' },
-      { href: '/settings/transaction', label: 'Transaction' },
-      { href: '/settings/print', label: 'Print' },
-      { href: '/settings/taxes-gst', label: 'Taxes & GST' },
-      { href: '/settings/transaction-message', label: 'Transaction Message' },
-      { href: '/settings/party', label: 'Party' },
-      { href: '/settings/item', label: 'Item' },
-    ],
-  },
-  { href: '/security', label: 'Security', icon: ShieldCheck },
+  // Settings is one link: its sections are listed on the Settings page itself.
+  { href: '/settings', label: 'Settings', icon: Settings },
   { href: '/production', label: 'Production', icon: Factory },
   { href: '/businesses', label: 'Business', icon: Building2 },
-];
-
-const OWNER_NAV_ITEMS: NavItem[] = [
-  { href: '/team', label: 'Team', icon: UserCog },
 ];
 
 type SidebarProps = {
@@ -128,8 +109,6 @@ export default function Sidebar({ open = false, onClose, onHide, desktopHidden =
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
   const [branchesByBusiness, setBranchesByBusiness] = useState<Record<string, Branch[]>>({});
-  const [workspaceBranches, setWorkspaceBranches] = useState<WorkspaceBranch[]>([]);
-  const [workspaceBranchId, setWorkspaceBranchId] = useState('');
   const [activeBusinessId, setSelectedBusinessId] = useState('');
   const [activeBranchId, setSelectedBranchId] = useState('');
   const [businessMenuOpen, setBusinessMenuOpen] = useState(false);
@@ -148,7 +127,6 @@ export default function Sidebar({ open = false, onClose, onHide, desktopHidden =
       '/parties': current['/parties'] || pathname?.startsWith('/parties') || false,
       '/sales': current['/sales'] || pathname?.startsWith('/sales') || pathname?.startsWith('/invoices') || false,
       '/purchases': current['/purchases'] || pathname?.startsWith('/purchases') || false,
-      '/settings': current['/settings'] || pathname?.startsWith('/settings') || false,
     }));
   }, [pathname, onClose]);
 
@@ -178,18 +156,16 @@ export default function Sidebar({ open = false, onClose, onHide, desktopHidden =
    */
   const loadWorkspace = useCallback(() => {
     let active = true;
-    void Promise.all([getAllPages<Business>('/businesses'), api.get<WorkspaceBranch[]>('/workspace-branches')]).then(async ([{ data }, { data: groups }]) => {
+    // Every company is a primary company: one flat list, and the active one is the company the app works in.
+    void getAllPages<Business>('/businesses').then(async ({ data }) => {
       if (!active) return;
       setBusinesses(data);
-      setWorkspaceBranches(groups);
       const stored = getActiveBusinessId();
-      const storedWorkspaceBranch = getActiveWorkspaceBranchId();
-      const selectedGroup = groups.find(({ id }) => id === storedWorkspaceBranch) ?? groups.find(({ businesses }) => businesses.some(({ id }) => id === stored)) ?? groups[0];
-      const selected = selectedGroup?.businesses.some(({ id }) => id === stored) ? stored! : selectedGroup?.businesses[0]?.id ?? '';
+      const company = data.find(({ id }) => id === stored) ?? data[0];
+      const selected = company?.id ?? '';
       if (selected) setActiveBusinessId(selected);
       setSelectedBusinessId(selected);
-      setWorkspaceBranchId(selectedGroup?.id ?? '');
-      if (selectedGroup) setActiveWorkspaceBranchId(selectedGroup.id);
+      if (company?.workspaceBranchId) setActiveWorkspaceBranchId(company.workspaceBranchId);
       if (!selected) return;
 
       const branchEntries = await Promise.all(data.map(async (business) => {
@@ -217,14 +193,10 @@ export default function Sidebar({ open = false, onClose, onHide, desktopHidden =
   useEffect(() => onWorkspaceChanged(loadWorkspace), [loadWorkspace]);
 
   const canManageTeam = role === 'OWNER' || role === 'SUPER_ADMIN';
-  const navItems = NAV_ITEMS.flatMap((item) => {
-    if (item.href === '/security' && canManageTeam) return [...OWNER_NAV_ITEMS, item];
-    return [item];
-  });
+  // Security and Team live inside Settings.
+  const navItems = NAV_ITEMS;
   const roleLabel = formatRoleLabel(role);
-  const activeWorkspaceBranch = workspaceBranches.find(({ id }) => id === workspaceBranchId) ?? workspaceBranches[0];
-  const availableBusinesses = activeWorkspaceBranch?.businesses ?? [];
-  const activeBusiness = availableBusinesses.find(({ id }) => id === activeBusinessId) ?? availableBusinesses[0];
+  const activeBusiness = businesses.find(({ id }) => id === activeBusinessId) ?? businesses[0];
   const activeBranch = branches.find(({ id }) => id === activeBranchId);
 
   async function handleLogout() {
@@ -245,26 +217,9 @@ export default function Sidebar({ open = false, onClose, onHide, desktopHidden =
   function handleBusinessChange(businessId: string) {
     if (!businessId || businessId === activeBusinessId) return;
     const business = businesses.find(({ id }) => id === businessId);
-    setActiveBusinessId(businessId);
-    const companyBranches = branchesByBusiness[businessId] ?? [];
-    const matchingBranch = companyBranches.find(({ isActive }) => isActive);
-    if (matchingBranch) setActiveBranchId(matchingBranch.id, businessId);
+    if (!business) return;
     setSelectedBusinessId(businessId);
-    toast.queueForNextLoad(business ? `Switched to ${business.name}` : 'Company switched', 'success', { description: `Welcome, ${roleLabel}.` });
-    window.location.href = '/dashboard';
-  }
-
-  function handleLogicalBranchChange(id: string) {
-    const group = workspaceBranches.find((branch) => branch.id === id);
-    const preferredBusiness = group?.businesses[0];
-    if (!preferredBusiness) return;
-    const branch = branchesByBusiness[preferredBusiness.id]?.find(({ isActive }) => isActive);
-    if (!branch) return;
-    setActiveWorkspaceBranchId(id);
-    setActiveBusinessId(preferredBusiness.id);
-    setActiveBranchId(branch.id, preferredBusiness.id);
-    toast.queueForNextLoad(group ? `Switched to ${group.name}` : 'Branch switched', 'success', { description: `Welcome, ${roleLabel}.` });
-    window.location.href = '/dashboard';
+    void switchCompany(business, { roleLabel, goTo: '/dashboard' });
   }
 
   function handleBranchChange(branchId: string) {
@@ -328,7 +283,7 @@ export default function Sidebar({ open = false, onClose, onHide, desktopHidden =
             <button
               type="button"
               id="active-business"
-              aria-label="Change company or branch"
+              aria-label="Change company"
               aria-haspopup="listbox"
               aria-expanded={businessMenuOpen}
               onClick={() => collapsed ? updateCollapsed(false) : setBusinessMenuOpen((current) => !current)}
@@ -341,7 +296,7 @@ export default function Sidebar({ open = false, onClose, onHide, desktopHidden =
               <span className={clsx('min-w-0 flex-1', collapsed && 'lg:hidden')}>
                 <span className="block truncate text-xs font-semibold leading-4 text-white">{activeBusiness.name}</span>
                 <span className="flex items-center gap-1 truncate text-micro font-medium uppercase tracking-wide text-slate-400">
-                  <MapPin aria-hidden="true" size={8} /> {activeWorkspaceBranch?.name ?? 'Select branch'}
+                  {activeBusiness.gstRegistered ? 'GST registered' : 'Non-GST'}
                 </span>
               </span>
               <ChevronDown aria-hidden="true" size={15} className={clsx('shrink-0 text-slate-400 transition-transform duration-200 group-hover:text-white', businessMenuOpen && 'rotate-180', collapsed && 'lg:hidden')} />
@@ -349,57 +304,37 @@ export default function Sidebar({ open = false, onClose, onHide, desktopHidden =
 
             <div
               role="listbox"
-              aria-label="Company and branch"
+              aria-label="Companies"
               className={`absolute left-0 right-0 top-full mt-2 origin-top overflow-hidden rounded-lg border border-white/10 bg-slate-900 p-1.5 shadow-2xl shadow-black/50 ring-1 ring-black/20 transition-all duration-150 ${businessMenuOpen ? 'visible translate-y-0 scale-100 opacity-100' : 'invisible -translate-y-1 scale-[0.98] opacity-0'} ${collapsed ? 'lg:hidden' : ''}`}
             >
-              <p className="px-2.5 pb-1.5 pt-1 text-caption font-bold uppercase tracking-[0.16em] text-slate-500">Select branch</p>
-              <div className="max-h-52 space-y-1 overflow-y-auto [scrollbar-width:thin]">
-                {workspaceBranches.map((branch) => {
-                  const selected = branch.id === workspaceBranchId;
-                  return (
-                    <button
-                      type="button"
-                      role="option"
-                      aria-selected={selected}
-                      key={branch.id}
-                      onClick={() => handleLogicalBranchChange(branch.id)}
-                      className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left outline-none transition ${selected ? 'bg-blue-600 text-white' : 'text-slate-300 hover:bg-white/[0.07] hover:text-white'}`}
-                    >
-                      <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md ${selected ? 'bg-white/15' : 'bg-white/[0.05] text-blue-300'}`}>
-                        <MapPin aria-hidden="true" size={14} />
-                      </span>
-                      <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold">{branch.name}</span><span className="block text-caption uppercase text-slate-400">{branch.code}</span></span>
-                      {selected && <Check aria-hidden="true" size={15} strokeWidth={2.5} />}
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="mt-1 border-t border-white/10 pt-1">
-                <p className="px-2.5 pb-1 pt-1.5 text-caption font-bold uppercase tracking-[0.16em] text-slate-500">Companies in branch</p>
-                {availableBusinesses.map((business) => {
+              <div>
+                <p className="px-2.5 pb-1 pt-1.5 text-caption font-bold uppercase tracking-[0.16em] text-slate-500">Your companies</p>
+                <div className="max-h-64 overflow-y-auto [scrollbar-width:thin]">
+                {businesses.map((business) => {
                   const selected = business.id === activeBusinessId;
                   return (
                     <button
                       type="button"
                       key={business.id}
                       onClick={() => handleBusinessChange(business.id)}
-                      className={`mt-1 flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left outline-none transition ${selected ? 'bg-blue-600 text-white' : 'text-slate-300 hover:bg-white/[0.07] hover:text-white'}`}
+                      className={`mt-1 flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left outline-none transition ${selected ? 'bg-[#2348c8] text-white' : 'text-slate-300 hover:bg-white/[0.07] hover:text-white'}`}
                     >
-                      <span className="flex h-7 w-7 items-center justify-center rounded-md bg-white/[0.08]"><Building2 aria-hidden="true" size={14} /></span>
-                      <span className="min-w-0 flex-1 truncate text-xs font-semibold">{business.name}</span>
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-white/[0.08]"><Building2 aria-hidden="true" size={14} /></span>
+                      <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold">{business.name}</span><span className="block text-caption uppercase text-slate-400">{business.gstRegistered ? 'GST' : 'Non-GST'}</span></span>
                       {selected && <Check aria-hidden="true" size={15} />}
                     </button>
                   );
                 })}
+                </div>
                 <Link href="/businesses?newCompany=1" className="mt-1 flex w-full items-center gap-2.5 rounded-lg border border-dashed border-blue-400/30 px-2.5 py-2 text-left text-blue-300 transition hover:bg-blue-500/10 hover:text-blue-200">
                   <span className="flex h-7 w-7 items-center justify-center rounded-md bg-blue-500/10"><Plus aria-hidden="true" size={14} /></span>
-                  <span className="text-xs font-semibold">Add company to this branch</span>
+                  <span className="text-xs font-semibold">Add company</span>
                 </Link>
               </div>
               <div className="mt-1 border-t border-white/10 pt-1">
                 <Link href="/profile" className="block rounded-lg px-2.5 py-2 text-blue-300">Edit Profile</Link>
                 <Link href="/businesses" className="flex items-center justify-between rounded-lg px-2.5 py-2 text-xs font-semibold text-blue-300 transition hover:bg-blue-500/10 hover:text-blue-200">
-                  Manage company & branches <ChevronRight aria-hidden="true" size={14} />
+                  Manage companies <ChevronRight aria-hidden="true" size={14} />
                 </Link>
               </div>
             </div>

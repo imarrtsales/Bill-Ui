@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import NextImage from 'next/image';
-import { Download, FileCheck2, Image as ImageIcon, Loader2, MessageCircle, ShieldCheck } from 'lucide-react';
+import { Download, FileCheck2, Image as ImageIcon, Loader2, ShieldCheck } from 'lucide-react';
+import WhatsAppIcon from '@/components/icons/WhatsAppIcon';
 import Modal from '@/components/Modal';
 import { api, getApiError } from '@/lib/api';
 import { formatCurrency, formatDate } from '@/lib/format';
@@ -121,8 +122,8 @@ export default function ProductionConfirmationShare({ order, onClose }: { order:
         </section>
 
         <aside className={styles.sharePanel} aria-label="Sharing options">
-          <div className={styles.shareHeading}><MessageCircle size={20} /><div><h3>Send PDF on WhatsApp</h3><p>Order details and images in one PDF.</p></div></div>
-          <button type="button" className={styles.whatsappButton} data-share-whatsapp-files disabled={attachmentsPreparing || sharing || !canSharePdf || !pdfFile} onClick={() => void sharePdf()}>{attachmentsPreparing || sharing ? <Loader2 size={16} className="animate-spin" /> : <MessageCircle size={18} />}{attachmentsPreparing ? 'Preparing PDF…' : 'WhatsApp · PDF only'}</button>
+          <div className={styles.shareHeading}><WhatsAppIcon size={20} /><div><h3>Send PDF on WhatsApp</h3><p>Order details and images in one PDF.</p></div></div>
+          <button type="button" className={styles.whatsappButton} data-share-whatsapp-files disabled={attachmentsPreparing || sharing || !canSharePdf || !pdfFile} onClick={() => void sharePdf()}>{attachmentsPreparing || sharing ? <Loader2 size={16} className="animate-spin" /> : <WhatsAppIcon size={18} />}{attachmentsPreparing ? 'Preparing PDF…' : 'WhatsApp · PDF only'}</button>
           <p className={styles.sendHint}>{attachmentsPreparing ? 'Preparing the confirmation PDF with all order images.' : canSharePdf ? 'Choose WhatsApp and your recipient in the share menu. Only the PDF is shared, with no text message or separate image files.' : 'This browser cannot share PDF files directly. Use Download PDF, then attach the PDF in WhatsApp.'}</p>
           <button type="button" className={styles.pdfButton} disabled={downloadingPdf || !pdfFile} onClick={() => void downloadPdf()}>{downloadingPdf ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}Download PDF</button>
           {pdfError && <p role="alert" className={styles.error}>{pdfError}</p>}

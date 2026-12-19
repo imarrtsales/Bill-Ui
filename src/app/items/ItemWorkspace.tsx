@@ -2,7 +2,7 @@
 import ReferenceItemForm from '@/components/ReferenceItemForm';
 
 
-import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 
 import Modal from '@/components/Modal';
-import ReferenceMaster from '@/components/ReferenceMaster';
+import ItemDetailsView from '@/components/items/ItemDetailsView';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import RowActions, { type RowAction } from '@/components/RowActions';
 import StatusBadge from '@/components/StatusBadge';
@@ -33,9 +33,9 @@ import { toast } from '@/components/ToastProvider';
 import { api, getAllPages, getApiError, getCurrentUser } from '@/lib/api';
 import { multiplyMoney, sumMoney } from '@/lib/billing';
 import { formatCurrency, formatDate, formatQuantity } from '@/lib/format';
+import { printTableNear } from '@/lib/printSheet';
 import { useGeneralPreferences, usePreferences } from '@/lib/useGeneralPreferences';
 import type { Item } from '@/types';
-import BackButton from '@/components/BackButton';
 import { usePageState } from '@/lib/navigation';
 const InvoiceModal = dynamic(() => import('@/components/invoices/InvoiceModal'), { ssr: false });
 const DocumentModal = dynamic(() => import('@/components/documents/DocumentModal'), { ssr: false });
@@ -225,6 +225,17 @@ export function ItemWorkspace({ itemId }: { itemId?: string }) {
     setShowForm(true);
   }
 
+  // /items/<id>?edit=1 (from the Reports page) opens that item's edit form once the items are loaded.
+  const editFromLink = useRef(false);
+  useEffect(() => {
+    if (editFromLink.current || !itemId || new URLSearchParams(window.location.search).get('edit') !== '1') return;
+    const target = items.find((entry) => entry.id === itemId);
+    if (!target) return;
+    editFromLink.current = true;
+    window.history.replaceState(null, '', window.location.pathname);
+    openEditItem(target);
+  }, [itemId, items]);
+
   function requestDeleteItem(target: Item) {
     if (deletingItemId || !canDeleteItem) return;
     setConfirmDeleteItem(target);
@@ -337,7 +348,31 @@ export function ItemWorkspace({ itemId }: { itemId?: string }) {
 
   return (
     <>
-      <ReferenceMaster title="Items" rows={filteredItems.map(i=>({id:i.id,name:i.name,value:formatQuantity(Number(i.stockQty))}))} selectedId={selectedId||items[0]?.id||''} query={search} onQuery={setSearch} onSelect={id=>{setSelectedId(id);if(id===selectedId)void loadItem(id);}} onAdd={openAddItem} onEdit={()=>item&&openEditItem(item)} onDelete={canDeleteItem&&item?()=>requestDeleteItem(item):undefined} loading={loading} error={error} onRetry={()=>void loadItems()} detailLoading={itemLoading||transactionLoading} detailError={itemError||transactionError} name={item?.name} facts={[{label:'SALE PRICE',value:formatCurrency(Number(item?.salePrice??0))},{label:'PURCHASE PRICE',value:formatCurrency(Number(item?.purchasePrice??0))},{label:'STOCK QUANTITY',value:formatQuantity(Number(item?.stockQty??0))+' '+(item?.unit??'')},{label:'STOCK VALUE',value:formatCurrency(multiplyMoney(item?.stockQty??0,item?.purchasePrice??0))}]} headers={['DATE','INVOICE / REF. NO','TYPE','QUANTITY','PRICE / UNIT','STATUS','ACTIONS']} transactions={transactions.map(t=>({id:t.id,cells:[formatDate(t.date),<Link key="ref" href={t.href}>{t.number}</Link>,t.type,formatQuantity(t.quantity)+' '+(item?.unit??''),formatCurrency(t.rate),t.status.replaceAll('_',' '),<div key="actions" className="reference-row-actions flex justify-end"><RowActions label={`Actions for ${transactionLabel(t)} ${t.number}`} actions={transactionActions(t)}/></div>]}))} onExport={exportTransactions} actions={<Link href="/inventory/adjustments" className="btn-primary">ADJUST ITEM</Link>}/>
+      <ItemDetailsView
+        items={filteredItems}
+        selectedId={selectedId || items[0]?.id || ''}
+        search={search}
+        onSearch={setSearch}
+        onSelect={(id) => { setSelectedId(id); if (id === selectedId) void loadItem(id); }}
+        loading={loading}
+        error={error}
+        onRetry={() => void loadItems()}
+        showCategory={itemPrefs.itemCategories}
+        isLowStock={isLowStock}
+        item={item && item.id === (selectedId || items[0]?.id) ? item : null}
+        transactions={transactions}
+        detailLoading={itemLoading || transactionLoading}
+        detailError={itemError || transactionError}
+        onRetryDetail={() => { const id = selectedId || items[0]?.id; if (id) { void loadItem(id); void loadTransactions(id); } }}
+        canDelete={canDeleteItem}
+        deleting={Boolean(item && deletingItemId === item.id)}
+        onAdd={openAddItem}
+        onEdit={() => { if (item) openEditItem(item); }}
+        onDelete={() => { if (item) requestDeleteItem(item); }}
+        onExport={exportTransactions}
+        transactionActions={transactionActions}
+        transactionLabel={transactionLabel}
+      />
       <div className="reference-legacy-master min-h-screen bg-slate-50/70 p-4 sm:p-6">
         {itemId ? (
           /* ================================================================ */
@@ -362,7 +397,6 @@ export function ItemWorkspace({ itemId }: { itemId?: string }) {
                 <div className="relative border-b border-slate-200 bg-gradient-to-r from-slate-50 via-white to-blue-50/60 px-4 py-4 sm:px-5">
                   <div className="pointer-events-none absolute -right-12 -top-16 h-36 w-36 rounded-full bg-blue-100/70 blur-3xl" />
 
-                  <BackButton fallback="/items" className="relative mb-3" />
 
                   <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0">
@@ -489,7 +523,7 @@ export function ItemWorkspace({ itemId }: { itemId?: string }) {
 
                     <button
                       type="button"
-                      onClick={() => window.print()}
+                      onClick={(event) => void printTableNear(event.currentTarget, 'Item Transactions', [['Item', item.name], ['Current stock', `${formatQuantity(item.stockQty)} ${item.unit}`]])}
                       className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-all hover:border-blue-200 hover:bg-blue-50 hover:text-blue-600"
                       aria-label="Print transactions"
                     >
