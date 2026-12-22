@@ -1,0 +1,58 @@
+/*
+ * Production order list. Two-class selectors (and tr:nth-child(n)) lift these rules over the app-wide
+ * ".reference-app main th/td" grey cell borders and the zebra striping on every second row.
+ */
+.list .table th,
+.list .table td {
+  border-right: 0;
+}
+
+.list .table tbody tr:nth-child(n) {
+  background: #fff;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.list .table tbody tr:nth-child(n):hover,
+.list .table tbody tr:nth-child(n):focus-within {
+  background: #f6f8ff;
+}
+
+/* A royal line on the left of the row under the pointer. */
+.list .table tbody tr:nth-child(n):hover td:first-child {
+  box-shadow: inset 3px 0 0 #2348c8;
+}
+
+.list .table thead {
+  background: #f8faff;
+}
+
+/* The stage icon in the row under the pointer fills with royal blue. */
+.stageIcon {
+  transition: background-color 0.2s ease, transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.stageIcon svg {
+  transition: color 0.2s ease;
+}
+
+.list .table tbody tr:nth-child(n):hover .stageIcon {
+  background: #2348c8;
+  transform: scale(1.08) rotate(-6deg);
+}
+
+.list .table tbody tr:nth-child(n):hover .stageIcon svg {
+  color: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .list .table tbody tr:nth-child(n),
+  .stageIcon,
+  .stageIcon svg {
+    transition: none;
+  }
+
+  .list .table tbody tr:nth-child(n):hover .stageIcon {
+    transform: none;
+  }
+}

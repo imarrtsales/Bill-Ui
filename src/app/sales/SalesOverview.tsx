@@ -5,16 +5,22 @@ import {
   ArrowDownRight,
   ArrowRight,
   ArrowUpRight,
+  BadgeIndianRupee,
   BarChart3,
+  CalendarDays,
   CircleAlert,
+  ClipboardList,
+  Clock3,
   FileText,
   Loader2,
   Plus,
   RefreshCw,
+  TrendingUp,
+  Wallet,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
-import PageHeader from '@/components/PageHeader';
+import { HeroButton, HeroLink, PremiumHero, StatCard, StatGrid, StatMeter, StatPill, TilePanel, premiumKit, type PremiumTone } from '@/components/premium/PremiumKit';
 import { formatCurrency } from '@/lib/format';
 import {
   formatCompact,
@@ -58,6 +64,8 @@ type Props = {
     statLabel: string;
   }>;
 };
+
+const PREMIUM_TONES: Record<Tone, PremiumTone> = { blue: 'royal', emerald: 'green', amber: 'gold', violet: 'violet', red: 'red', orange: 'gold', cyan: 'cyan' };
 
 const STATUS_COLOURS: Record<StatusSegment['tone'], string> = {
   emerald: '#1d9a5f',
@@ -261,36 +269,31 @@ export default function SalesOverview({
     onRefresh();
   };
 
+  const collected = `${summary.collectionRate}%`;
   return (
-    <div className={styles.page}>
-      <PageHeader
-        title="Sales"
-        action={
-          <span className={styles.headerActions}>
-            <button
-              type="button"
-              className={styles.iconButton}
-              disabled={loading}
-              onClick={refresh}
-              aria-label="Refresh sales overview"
-              title="Refresh"
-            >
-              <RefreshCw size={15} className={loading ? 'animate-spin' : undefined} aria-hidden="true" />
-            </button>
-            <Link
-              href="/sales/quotations/new"
-              className="btn-secondary inline-flex items-center gap-2 whitespace-nowrap"
-            >
-              <FileText size={15} aria-hidden="true" /> Estimate
-            </Link>
-            <Link href="/invoices/new" className="btn-primary inline-flex items-center gap-2 whitespace-nowrap">
-              <Plus size={16} aria-hidden="true" /> New Invoice
-            </Link>
-          </span>
-        }
-      />
-
+    <div className={`${styles.page} ${premiumKit}`}>
       <div className={styles.content}>
+        <PremiumHero
+          icon={BadgeIndianRupee}
+          eyebrow="Sale overview"
+          title="Sales"
+          subtitle="Invoices, estimates, payments and orders at a glance."
+          actions={
+            <>
+              <HeroButton icon={RefreshCw} label="Refresh sales overview" iconOnly spin={loading} disabled={loading} onClick={refresh} />
+              <HeroLink href="/sales/quotations/new" icon={FileText} label="Estimate" />
+              <Link href="/invoices/new" className="btn-primary inline-flex items-center gap-2 whitespace-nowrap">
+                <Plus size={16} aria-hidden="true" /> New Invoice
+              </Link>
+            </>
+          }
+          facts={loading || error ? undefined : [
+            { icon: CalendarDays, label: 'This month', value: formatCurrency(summary.monthSales) },
+            { icon: Wallet, label: 'Collected', value: collected },
+            { icon: CircleAlert, label: 'Overdue', value: overdueCount ? `${overdueCount} · ${formatCompact(summary.overdueAmount)}` : 'None' },
+            { icon: ClipboardList, label: 'Open orders', value: summary.openOrders },
+          ]}
+        />
         {loading ? (
           <div className={styles.state} role="status">
             <Loader2 size={24} className="animate-spin" aria-hidden="true" />
@@ -307,79 +310,62 @@ export default function SalesOverview({
           </div>
         ) : (
           <>
-            <dl className={styles.figures} aria-label="Sales summary">
-              <div>
-                <dt>Total sales</dt>
-                <dd data-sales-metric="sales">{formatCurrency(summary.sales)}</dd>
-                <small>
-                  {formatCurrency(summary.monthSales)} this month
-                  {summary.salesChange !== null && (
-                    <span
-                      className={styles.change}
-                      data-negative={summary.salesChange < 0 || undefined}
-                      title="Change compared with last month"
-                    >
-                      {summary.salesChange < 0 ? (
-                        <ArrowDownRight size={12} aria-hidden="true" />
-                      ) : (
-                        <ArrowUpRight size={12} aria-hidden="true" />
-                      )}
-                      {Math.abs(summary.salesChange).toFixed(0)}%
-                      <span className={styles.srOnly}>
-                        {summary.salesChange < 0 ? ' decrease' : ' increase'} compared with last month
-                      </span>
-                    </span>
-                  )}
-                </small>
-              </div>
-              <div>
-                <dt>Received</dt>
-                <dd data-sales-metric="received">{formatCurrency(summary.received)}</dd>
-                <small>{summary.collectionRate}% of sales collected</small>
-                <span className={styles.track} role="img" aria-label={`${summary.collectionRate}% collection rate`}>
-                  <span style={{ width: `${summary.collectionRate}%` }} />
-                </span>
-              </div>
-              <div>
-                <dt>Outstanding</dt>
-                <dd data-sales-metric="outstanding">{formatCurrency(summary.outstanding)}</dd>
-                <small>
-                  {overdueCount > 0 ? (
-                    <a href="#sales-attention" className={styles.overdueLink}>
-                      {overdueCount} overdue · {formatCurrency(summary.overdueAmount)}
-                    </a>
-                  ) : (
-                    'Nothing overdue'
-                  )}
-                </small>
-              </div>
-              <div>
-                <dt>Open estimates</dt>
-                <dd data-sales-metric="estimates">{estimateCount}</dd>
-                <small>
-                  {formatCurrency(summary.quotationValue)} quoted · {summary.openOrders} open orders
-                </small>
-              </div>
-            </dl>
+            <StatGrid label="Sales summary">
+              <StatCard
+                tone="royal"
+                icon={TrendingUp}
+                label="Total sales"
+                metric="sales"
+                value={formatCurrency(summary.sales)}
+                note={
+                  <>
+                    {formatCurrency(summary.monthSales)} this month
+                    {summary.salesChange !== null && (
+                      <StatPill title="Change compared with last month">
+                        {summary.salesChange < 0 ? <ArrowDownRight size={12} aria-hidden="true" /> : <ArrowUpRight size={12} aria-hidden="true" />}
+                        {Math.abs(summary.salesChange).toFixed(0)}%
+                        <span className={styles.srOnly}>{summary.salesChange < 0 ? ' decrease' : ' increase'} compared with last month</span>
+                      </StatPill>
+                    )}
+                  </>
+                }
+              />
+              <StatCard
+                tone="green"
+                icon={Wallet}
+                label="Received"
+                metric="received"
+                value={formatCurrency(summary.received)}
+                note={`${collected} of sales collected`}
+                extra={<StatMeter percent={summary.collectionRate} label={`${collected} collection rate`} />}
+              />
+              <StatCard
+                tone="red"
+                icon={Clock3}
+                label="Outstanding"
+                metric="outstanding"
+                value={formatCurrency(summary.outstanding)}
+                note={overdueCount > 0 ? (
+                  <a href="#sales-attention" className={styles.overdueLink}>{overdueCount} overdue · {formatCurrency(summary.overdueAmount)}</a>
+                ) : 'Nothing overdue'}
+              />
+              <StatCard
+                tone="violet"
+                icon={FileText}
+                label="Open estimates"
+                metric="estimates"
+                value={estimateCount}
+                note={`${formatCurrency(summary.quotationValue)} quoted · ${summary.openOrders} open orders`}
+              />
+            </StatGrid>
 
-            <Panel title="Sales registers" count={registers.length} id="sales-registers">
-              <nav className={styles.registers} aria-label="Sales registers">
-                {registers.map(({ href, label, description, icon: Icon, tone, stat, statLabel }) => (
-                  <Link key={href} href={href} className={styles.register} data-tone={tone} title={description}>
-                    <span className={styles.registerIcon}>
-                      <Icon size={17} aria-hidden="true" />
-                    </span>
-                    <span className={styles.registerText}>
-                      <strong>{label}</strong>
-                      <small>
-                        <b>{stat}</b> {statLabel}
-                      </small>
-                    </span>
-                    <ArrowRight size={14} className={styles.registerArrow} aria-hidden="true" />
-                  </Link>
-                ))}
-              </nav>
-            </Panel>
+            <TilePanel
+              id="sales-registers"
+              title="Sales registers"
+              subtitle="Open a register to see, add or share its documents"
+              label="Sales registers"
+              items={registers.map(({ href, label, description, icon, tone, stat, statLabel }) => ({ key: href, href, tone: PREMIUM_TONES[tone], icon, title: label, stat, note: statLabel, description }))}
+            />
 
             <div className={styles.analysisGrid}>
               <Panel title="Sales trend" href="/invoices" action="All invoices" id="sales-trend">

@@ -996,7 +996,7 @@ function StockRow({ label, value, type }: { label: string; value: string; type: 
 
   return (
     <div className={`flex min-w-0 items-center justify-between gap-3 rounded-xl border px-3 py-2.5 transition-all hover:-translate-y-0.5 hover:shadow-sm ${styles[type]}`}>
-      <span className="truncate text-micro font-bold opacity-70">{label}</span>
+      <span className="truncate text-micro font-bold">{label}</span>
       <strong className="whitespace-nowrap text-caption font-black">{value}</strong>
     </div>
   );

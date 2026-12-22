@@ -140,7 +140,7 @@ export default function PaymentOutRegister() {
     >
       <span className="min-w-0 flex-1">
         <span className="block truncate">{name}</span>
-        {paid !== null && <span className="block truncate text-micro opacity-80">{formatCurrency(paid)} paid</span>}
+        {paid !== null && <span className="block truncate text-micro">{formatCurrency(paid)} paid</span>}
       </span>
       <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-micro font-bold ${active ? "bg-white" : "bg-slate-200"}`}>{count}</span>
     </button>

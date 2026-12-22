@@ -101,6 +101,12 @@ body ::placeholder {
   color: #fff !important;
 }
 
+/* 4. Chart labels (axis values, dates) are SVG text, which section 1 skips; they are black too. */
+svg text,
+svg tspan {
+  fill: #000 !important;
+}
+
 /* Gradient-clipped headings would otherwise turn invisible. */
 .brand-dashboard-heading h1 > span {
   -webkit-text-fill-color: #000 !important;

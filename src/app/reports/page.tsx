@@ -9,6 +9,7 @@ import {
 
 import Link from "next/link";
 import ReferenceReports from "@/components/ReferenceReports";
+import { formatCompact } from "@/components/workspace/WorkspaceKit";
 
 import {
   AlertTriangle,
@@ -632,10 +633,10 @@ export default function ReportsPage() {
                           className="group/bar flex h-full min-w-0 flex-col justify-end text-center"
                         >
                           <div className="mb-1.5 min-h-[24px]">
-                            <span className="block truncate text-micro font-extrabold text-slate-500 sm:text-micro">
-                              {formatCurrency(
-                                month.value,
-                              )}
+                            <span className="block truncate text-micro font-extrabold text-slate-500 sm:text-micro" title={formatCurrency(month.value)}>
+                              {/* Phones: the short form (₹1.1L) fits above a narrow bar; wider screens show the full amount. */}
+                              <span className="sm:hidden">{formatCompact(month.value)}</span>
+                              <span className="hidden sm:inline">{formatCurrency(month.value)}</span>
                             </span>
                           </div>
 
@@ -1190,13 +1191,14 @@ function ReportCard({
 
         <span
           className={`
-            flex
+            hidden
             h-10
             w-10
             shrink-0
             items-center
             justify-center
             rounded-xl
+            sm:flex
             transition-all
             duration-300
             group-hover:scale-110

@@ -478,7 +478,7 @@ export default function ReferenceReports({ invoices, documents, items, parties, 
         </label>
       </section>
 
-      <div className="grid gap-4 lg:grid-cols-[240px_minmax(0,1fr)]">
+      <div className="grid gap-4 lg:grid-cols-[240px_minmax(0,1fr)] 3xl:grid-cols-[270px_minmax(0,1fr)]">
         {/* Report picker */}
         <nav aria-label="Reports" className="min-w-0 self-start rounded-2xl border border-slate-200 bg-white p-2 shadow-sm print:hidden lg:sticky lg:top-4">
           {groups.map((group) => (
@@ -499,7 +499,7 @@ export default function ReferenceReports({ invoices, documents, items, parties, 
                       <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${active ? 'bg-white' : 'bg-slate-100'}`} aria-hidden="true">
                         <ItemIcon size={15} className="text-[#2348c8]" />
                       </span>
-                      <span className="truncate">{item.label}</span>
+                      <span className="line-clamp-2 min-w-0 leading-snug [overflow-wrap:anywhere]">{item.label}</span>
                     </button>
                   );
                 })}

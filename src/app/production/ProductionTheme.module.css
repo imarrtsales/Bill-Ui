@@ -1,0 +1,525 @@
+/*
+ * Production page theme: the royal hero header, hover effects and entry motion.
+ *
+ * Gradients live here (not in Tailwind classes) because reference.css turns .bg-gradient-* white.
+ * Text colours are left to text-black.css: light text is only used inside .text-white elements.
+ * Lift and tilt effects only run on devices with a real pointer, and all motion stops under
+ * prefers-reduced-motion.
+ */
+
+/* -------------------------------------------------------------------------- */
+/* Hero header                                                                */
+/* -------------------------------------------------------------------------- */
+
+.hero {
+  position: relative;
+  overflow: hidden;
+  border: 0 !important;
+  background:
+    radial-gradient(120% 160% at 100% 0%, rgba(245, 183, 0, 0.3) 0%, transparent 42%),
+    linear-gradient(135deg, #2348c8 0%, #142a8a 62%, #0c1a5c 100%);
+  box-shadow: 0 18px 36px -22px rgba(20, 42, 138, 0.8);
+}
+
+/* A dotted grid that fades in towards the right. */
+.hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.16) 1px, transparent 1px);
+  background-size: 18px 18px;
+  -webkit-mask-image: linear-gradient(90deg, transparent 25%, #000 85%);
+  mask-image: linear-gradient(90deg, transparent 25%, #000 85%);
+  pointer-events: none;
+}
+
+/* Two thin rings behind the actions. */
+.hero::after {
+  content: '';
+  position: absolute;
+  right: -70px;
+  top: -110px;
+  width: 260px;
+  height: 260px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 0 0 36px rgba(255, 255, 255, 0.04), 0 0 0 37px rgba(255, 255, 255, 0.1);
+  pointer-events: none;
+  transition: transform 0.6s ease;
+}
+
+.heroBody {
+  position: relative;
+  z-index: 1;
+}
+
+.heroIcon {
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 8px 18px -10px rgba(0, 0, 0, 0.6);
+  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease;
+}
+
+.heroIcon svg {
+  color: #ffd34d;
+}
+
+.heroChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.heroChip:hover {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.36);
+}
+
+.heroDot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ffd34d;
+}
+
+.heroDotLive {
+  background: #4ade80;
+  box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.7);
+  animation: pulse 2s ease-out infinite;
+}
+
+.heroDotLate {
+  background: #f87171;
+}
+
+/* Glass buttons on the royal background. */
+.heroGhost {
+  background: rgba(255, 255, 255, 0.1) !important;
+  border: 1px solid rgba(255, 255, 255, 0.3) !important;
+  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.heroGhost svg {
+  color: #ffd34d !important;
+  transition: transform 0.25s ease;
+}
+
+.heroGhost:hover {
+  background: rgba(255, 255, 255, 0.2) !important;
+  border-color: rgba(255, 255, 255, 0.55) !important;
+  box-shadow: 0 10px 20px -12px rgba(0, 0, 0, 0.6);
+}
+
+/* The light strip under the hero that holds the view tabs. */
+.heroStrip {
+  position: relative;
+  z-index: 1;
+  background: #f8faff;
+  border-top: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+/* -------------------------------------------------------------------------- */
+/* View tabs                                                                  */
+/* -------------------------------------------------------------------------- */
+
+.tab {
+  position: relative;
+  overflow: hidden;
+}
+
+.tab svg {
+  transition: transform 0.25s ease;
+}
+
+.tab:not([aria-selected='true']):hover {
+  background: #eef3ff;
+}
+
+/* A yellow underline on the chosen view. */
+.tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  left: 22%;
+  right: 22%;
+  bottom: 3px;
+  height: 2px;
+  border-radius: 2px;
+  background: #ffd34d;
+  animation: grow-x 0.3s ease-out both;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Tiles: KPI and quick-filter cards                                          */
+/* -------------------------------------------------------------------------- */
+
+.tile {
+  --tile-accent: #2348c8;
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+}
+
+/* Keep the tile's content above its glow. */
+.tile > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* An accent bar that draws itself along the top edge on hover. */
+.tile::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 3px;
+  background: linear-gradient(90deg, var(--tile-accent), #ffd34d);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.35s ease;
+}
+
+/* A soft glow in the corner, in the tile's own colour. */
+.tile::after {
+  content: '';
+  position: absolute;
+  right: -40px;
+  top: -40px;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  background: var(--tile-accent);
+  opacity: 0;
+  filter: blur(28px);
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+}
+
+.tile:hover,
+.tile:focus-visible {
+  border-color: #c9d3e8;
+  box-shadow: 0 16px 30px -18px rgba(20, 42, 138, 0.45);
+}
+
+.tile:hover::before,
+.tile:focus-visible::before,
+.tile[aria-pressed='true']::before {
+  transform: scaleX(1);
+}
+
+.tile:hover::after,
+.tile:focus-visible::after {
+  opacity: 0.14;
+}
+
+.tileIcon {
+  position: relative;
+  z-index: 1;
+  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.tileValue {
+  transition: letter-spacing 0.25s ease;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Panels                                                                     */
+/* -------------------------------------------------------------------------- */
+
+.panel {
+  transition: border-color 0.2s ease, box-shadow 0.25s ease;
+}
+
+.panel:hover {
+  border-color: #c9d3e8;
+  box-shadow: 0 1px 2px rgba(15, 26, 58, 0.04), 0 14px 32px -16px rgba(20, 42, 138, 0.22);
+}
+
+.panelHeader {
+  position: relative;
+}
+
+/* A royal-to-yellow line under the panel title that grows on hover. */
+.panelHeader::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  height: 2px;
+  width: 100%;
+  background: linear-gradient(90deg, #2348c8, #6d8cf0 50%, #ffd34d);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.45s ease;
+}
+
+.panel:hover .panelHeader::after {
+  transform: scaleX(1);
+}
+
+.panelIcon {
+  transition: background-color 0.25s ease, transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.panelIcon svg {
+  transition: color 0.25s ease;
+}
+
+.panel:hover .panelIcon {
+  background: #2348c8;
+}
+
+.panel:hover .panelIcon svg {
+  color: #fff;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Bars and progress                                                          */
+/* -------------------------------------------------------------------------- */
+
+/* Fill for every progress / chart bar: royal fading to a lighter blue, drawn in from the left. */
+.fill {
+  overflow: hidden;
+  background: linear-gradient(90deg, #2348c8, #5b7cf0) !important;
+  transform-origin: left;
+  animation: grow-x 0.7s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+/* A light sweep across a bar when its row is hovered. */
+.fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.55) 50%, transparent 80%);
+  transform: translateX(-100%);
+}
+
+.sweep:hover .fill::after,
+.sweep:focus-visible .fill::after {
+  animation: sweep 0.9s ease;
+}
+
+/* Pipeline rows: the row slides slightly and its icon picks up the brand colour. */
+.pipelineRow {
+  transition: background-color 0.2s ease, transform 0.2s ease;
+}
+
+.pipelineRow svg {
+  transition: color 0.2s ease, transform 0.25s ease;
+}
+
+.pipelineRow:not(:disabled):hover svg {
+  color: #2348c8;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Order cards (board and narrow-screen list)                                 */
+/* -------------------------------------------------------------------------- */
+
+.card {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
+}
+
+/* A royal edge that draws down the left side on hover. */
+.card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: linear-gradient(180deg, #2348c8, #ffd34d);
+  transform: scaleY(0);
+  transform-origin: top;
+  transition: transform 0.3s ease;
+}
+
+.card:hover,
+.card:focus-visible {
+  border-color: #2348c8;
+  box-shadow: 0 16px 28px -18px rgba(20, 42, 138, 0.55);
+}
+
+.card:hover::before,
+.card:focus-visible::before {
+  transform: scaleY(1);
+}
+
+/* A small arrow that slides in at the bottom right of a card. */
+.cardArrow {
+  opacity: 0;
+  transform: translateX(-6px);
+  transition: opacity 0.2s ease, transform 0.25s ease;
+}
+
+.cardArrow svg {
+  color: #2348c8;
+}
+
+.card:hover .cardArrow,
+.card:focus-visible .cardArrow {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+/* Board columns lift their header icon when hovered. */
+.column {
+  transition: border-color 0.2s ease, box-shadow 0.25s ease;
+}
+
+.column:hover {
+  box-shadow: 0 14px 30px -20px rgba(20, 42, 138, 0.4);
+}
+
+.columnIcon {
+  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Entry motion                                                               */
+/* -------------------------------------------------------------------------- */
+
+/* Children fade up one after another; set --i on each for the stagger. */
+.rise {
+  animation: rise 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Pointer-only lift and tilt                                                 */
+/* -------------------------------------------------------------------------- */
+
+@media (hover: hover) and (pointer: fine) {
+  .hero:hover::after {
+    transform: scale(1.08) rotate(8deg);
+  }
+
+  .hero:hover .heroIcon {
+    transform: rotate(-8deg) scale(1.06);
+  }
+
+  .heroGhost:hover {
+    transform: translateY(-1px);
+  }
+
+  .heroGhost:hover svg {
+    transform: scale(1.15);
+  }
+
+  .tab:not([aria-selected='true']):hover svg {
+    transform: translateY(-1px) scale(1.12);
+  }
+
+  .tile:hover {
+    transform: translateY(-3px);
+  }
+
+  .tile:hover .tileIcon {
+    transform: scale(1.12) rotate(-6deg);
+  }
+
+  .tile:hover .tileValue {
+    letter-spacing: 0.01em;
+  }
+
+  .panel:hover .panelIcon {
+    transform: rotate(-6deg) scale(1.06);
+  }
+
+  .pipelineRow:not(:disabled):hover {
+    transform: translateX(3px);
+  }
+
+  .pipelineRow:not(:disabled):hover svg {
+    transform: scale(1.15);
+  }
+
+  .card:hover {
+    transform: translateY(-3px);
+  }
+
+  .column:hover .columnIcon {
+    transform: scale(1.12) rotate(-6deg);
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Keyframes and reduced motion                                               */
+/* -------------------------------------------------------------------------- */
+
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes sweep {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@keyframes pulse {
+  70% {
+    box-shadow: 0 0 0 7px rgba(74, 222, 128, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(74, 222, 128, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero::after,
+  .heroIcon,
+  .heroGhost,
+  .heroGhost svg,
+  .tab svg,
+  .tile,
+  .tile::before,
+  .tile::after,
+  .tileIcon,
+  .panel,
+  .panelHeader::after,
+  .panelIcon,
+  .pipelineRow,
+  .pipelineRow svg,
+  .card,
+  .card::before,
+  .cardArrow,
+  .column,
+  .columnIcon {
+    transition: none;
+  }
+
+  .fill,
+  .fill::after,
+  .rise,
+  .heroDotLive,
+  .tab[aria-selected='true']::after {
+    animation: none !important;
+  }
+
+  .tile:hover,
+  .card:hover,
+  .pipelineRow:hover {
+    transform: none;
+  }
+}

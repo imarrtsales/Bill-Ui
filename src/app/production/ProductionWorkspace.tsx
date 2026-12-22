@@ -2,26 +2,36 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import NextImage from 'next/image';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
+  Activity,
+  ArrowLeft,
   ArrowRight,
+  ArrowUpDown,
+  Ban,
   Boxes,
   Building2,
-  CalendarDays,
+  CalendarClock,
+  Check,
+  ChevronDown,
   CircleDollarSign,
+  ClipboardList,
   Factory,
   PackageCheck,
   Palette,
   Pencil,
   Plus,
+  RotateCcw,
   Search,
   ImagePlus,
+  Lock,
   Share2,
   Shirt,
   Trash2,
+  TriangleAlert,
   Truck,
   UserPlus,
-  Users,
   X,
 } from 'lucide-react';
 import clsx from 'clsx';
@@ -46,9 +56,12 @@ import { SupplierFormModal as SupplierEditor } from '@/components/purchases/Supp
 import { codeSet } from '@/lib/codes';
 import { ProductionBoard, ProductionDashboard, ProductionViewTabs, type ProductionView } from './ProductionDashboard';
 import { usePageState } from '@/lib/navigation';
+import styles from './ProductionList.module.css';
+import theme from './ProductionTheme.module.css';
 import type {
   Party,
   PrintEmbroideryEntry,
+  ProductionCost,
   ProductionCostCategory,
   ProductionOrder,
   ProductionOrderStatus,
@@ -70,6 +83,20 @@ function getNextProductionStage(stages: ProductionStage[], currentType: Producti
   const ordered = sortProductionStages(stages);
   const nextType = ordered[ordered.findIndex((stage) => stage.type === currentType) + 1]?.type;
   return nextType ? stages.find((stage) => stage.type === nextType) : undefined;
+}
+
+function getPreviousProductionStage(stages: ProductionStage[], currentType: ProductionStageType) {
+  const ordered = sortProductionStages(stages);
+  const index = ordered.findIndex((stage) => stage.type === currentType);
+  return index > 0 ? ordered[index - 1] : undefined;
+}
+
+/** Removing a cost also deletes every payment recorded against it (the server cascades), so say so when money was paid. */
+function removeCostMessage(cost?: ProductionCost) {
+  const paid = Number(cost?.paidAmount ?? 0);
+  return paid > 0
+    ? `"${cost?.description}" has ${formatCurrency(paid)} paid against it. Removing it also removes those payment records from the order. This cannot be undone.`
+    : 'This cost entry will be permanently removed from the order.';
 }
 
 const COST_CATEGORIES: ProductionCostCategory[] = [
@@ -190,6 +217,7 @@ export function ProductionWorkspace({ orderId }: { orderId?: string }) {
   }, [selectedOrder, searchParams, router]);
   const stats = useMemo(() => ({
     active: orders.filter(({ status }) => !['DRAFT', 'DISPATCHED', 'COMPLETED', 'CANCELLED'].includes(status)).length,
+    late: orders.filter((order) => !CLOSED_ORDER_STATUSES.includes(order.status) && (daysUntilDue(order) ?? 0) < 0).length,
   }), [orders]);
 
   function applyUpdatedOrder(updated: ProductionOrder) {
@@ -266,28 +294,37 @@ export function ProductionWorkspace({ orderId }: { orderId?: string }) {
   return (
     <>
       <div className="min-w-0 bg-slate-50/70">
-        {/* Header: title, actions and (on the main page) the view tabs. Solid colours only, as the theme turns gradients white. */}
-        <section className="mb-5 rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex min-w-0 items-center gap-3">
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#eef3ff] [&_svg]:text-[#2348c8]" aria-hidden="true"><Factory size={22} /></span>
-              <div className="min-w-0">
+        {/* Header: title, actions and (on the main page) the view tabs. Solid colours only, as the theme turns gradients white.
+            An open order shows its own header (order number, status, actions) instead. */}
+        {!(orderId && selectedOrder) && <section className={clsx(theme.hero, theme.rise, 'mb-5 rounded-2xl')}>
+          <div className={clsx(theme.heroBody, 'flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6')}>
+            <div className="flex min-w-0 items-center gap-3.5">
+              <span className={clsx(theme.heroIcon, 'flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl sm:h-14 sm:w-14')} aria-hidden="true"><Factory size={24} /></span>
+              <div className="min-w-0 text-white">
                 <h1 className="truncate text-xl font-extrabold tracking-tight sm:text-2xl">{orderId ? selectedOrder?.orderNumber ?? 'Order details' : 'Production'}</h1>
-                <p className="mt-0.5 text-xs">{orderId ? 'Order information, stages and costs' : `${orders.length} ${orders.length === 1 ? 'order' : 'orders'} · ${stats.active} in production`}</p>
+                {orderId || loading || error ? (
+                  <p className="mt-0.5 text-xs">{orderId ? 'Order information, stages and costs' : 'Orders, stages and delivery at a glance'}</p>
+                ) : (
+                  <p className="mt-2 flex flex-wrap gap-1.5">
+                    <span className={theme.heroChip}><span aria-hidden="true" className={theme.heroDot} />{orders.length} {orders.length === 1 ? 'order' : 'orders'}</span>
+                    <span className={theme.heroChip}><span aria-hidden="true" className={clsx(theme.heroDot, stats.active > 0 && theme.heroDotLive)} />{stats.active} in production</span>
+                    {stats.late > 0 && <span className={theme.heroChip}><span aria-hidden="true" className={clsx(theme.heroDot, theme.heroDotLate)} />{stats.late} late</span>}
+                  </p>
+                )}
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
-              {!orderId && <button type="button" onClick={() => setShowCustomerForm(true)} className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-xs font-bold transition hover:bg-slate-50"><UserPlus size={15} className="text-[#2348c8]" /> Add customer</button>}
-              {!orderId && <button type="button" onClick={() => setShowSupplierForm(true)} className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-xs font-bold transition hover:bg-slate-50"><Building2 size={15} className="text-violet-600" /> Add supplier</button>}
-              <button type="button" onClick={() => setShowOrderForm(true)} className="btn-primary inline-flex items-center gap-2 whitespace-nowrap"><Plus size={15} /> New order</button>
+              {!orderId && <button type="button" onClick={() => setShowCustomerForm(true)} className={clsx(theme.heroGhost, 'inline-flex h-10 items-center gap-2 rounded-lg px-4 text-xs font-bold text-white')}><UserPlus size={15} /> Add customer</button>}
+              {!orderId && <button type="button" onClick={() => setShowSupplierForm(true)} className={clsx(theme.heroGhost, 'inline-flex h-10 items-center gap-2 rounded-lg px-4 text-xs font-bold text-white')}><Building2 size={15} /> Add supplier</button>}
+              <button type="button" onClick={() => setShowOrderForm(true)} className="btn-primary inline-flex h-10 items-center gap-2 whitespace-nowrap"><Plus size={15} /> New order</button>
             </div>
           </div>
           {!orderId && !loading && !error && orders.length > 0 && (
-            <div className="border-t border-slate-200 bg-slate-50 px-5 py-3">
-              <ProductionViewTabs view={view} onChange={changeView} counts={{ orders: orders.length, active: stats.active }} />
+            <div className={clsx(theme.heroStrip, 'px-5 py-3')}>
+              <ProductionViewTabs view={view} onChange={changeView} />
             </div>
           )}
-        </section>
+        </section>}
         {loading ? (
           <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <LoadingState label="Loading production orders..." />
@@ -336,6 +373,7 @@ export function ProductionWorkspace({ orderId }: { orderId?: string }) {
                   onEditMaster={() => setEditingMaster(selectedOrder)}
                   onShare={() => setSharingOrder(selectedOrder)}
                   onDelete={() => requestDeleteOrder(selectedOrder)}
+                  onNewOrder={() => setShowOrderForm(true)}
                   deleting={deletingId === selectedOrder.id}
                   canDelete={canDeleteOrder}
                 />
@@ -426,8 +464,9 @@ export function ProductionWorkspace({ orderId }: { orderId?: string }) {
       {editingStage &&
         selectedOrder && (
           <StageFormModal
-            orderId={selectedOrder.id}
+            order={selectedOrder}
             stage={editingStage}
+            previousStage={getPreviousProductionStage(selectedOrder.stages, editingStage.type)}
             nextStage={getNextProductionStage(
               selectedOrder.stages,
               editingStage.type,
@@ -445,7 +484,7 @@ export function ProductionWorkspace({ orderId }: { orderId?: string }) {
       {showCostForm &&
         selectedOrder && (
           <CostFormModal
-            orderId={selectedOrder.id}
+            order={selectedOrder}
             suppliers={suppliers}
             onClose={() =>
               setShowCostForm(false)
@@ -471,7 +510,7 @@ export function ProductionWorkspace({ orderId }: { orderId?: string }) {
       {confirmDeleteCostId && (
         <ConfirmDialog
           title="Remove cost entry?"
-          message="This cost entry will be permanently removed from the order."
+          message={removeCostMessage(selectedOrder?.costs.find(({ id }) => id === confirmDeleteCostId))}
           confirmLabel="Remove"
           onCancel={() => setConfirmDeleteCostId(null)}
           onConfirm={() => void performRemoveCost()}
@@ -482,131 +521,280 @@ export function ProductionWorkspace({ orderId }: { orderId?: string }) {
 
 }
 
+type QuickFilter = 'ALL' | 'ACTIVE' | 'LATE' | 'SOON' | 'READY';
+type OrderSort = 'newest' | 'due' | 'progress' | 'pieces' | 'value';
+
+const ACTIVE_ORDER_STATUSES: ProductionOrderStatus[] = ['CONFIRMED', 'IN_PRODUCTION', 'READY'];
+const SORT_LABELS: Record<OrderSort, string> = { newest: 'Newest first', due: 'Delivery date', progress: 'Most progress', pieces: 'Most pieces', value: 'Highest value' };
+
+function matchesQuick(order: ProductionOrder, quick: QuickFilter) {
+  if (quick === 'ALL') return true;
+  if (quick === 'ACTIVE') return ACTIVE_ORDER_STATUSES.includes(order.status);
+  if (quick === 'READY') return order.status === 'READY';
+  const days = daysUntilDue(order);
+  if (days === undefined || order.status === 'CANCELLED') return false;
+  return quick === 'LATE' ? days < 0 : days >= 0 && days <= 7;
+}
+
+function sortOrders(orders: ProductionOrder[], sort: OrderSort) {
+  if (sort === 'newest') return orders; // the server already lists newest first
+  const dueTime = (order: ProductionOrder) => (order.dueDate ? new Date(order.dueDate).getTime() : Number.POSITIVE_INFINITY);
+  return [...orders].sort((a, b) => {
+    if (sort === 'due') return dueTime(a) - dueTime(b);
+    if (sort === 'progress') return b.summary.progressPercent - a.summary.progressPercent;
+    if (sort === 'pieces') return b.orderedQty - a.orderedQty;
+    return Number(b.summary.revenue) - Number(a.summary.revenue);
+  });
+}
+
+/** The icon for where an order is: its current stage, or draft / delivered / cancelled. */
+function processIcon(process: ReturnType<typeof currentProcess>) {
+  if (process === 'DRAFT') return ClipboardList;
+  if (process === 'DELIVERED') return Truck;
+  if (process === 'CANCELLED') return Ban;
+  return STAGE_META[process].icon;
+}
+
+function DueNote({ order }: { order: ProductionOrder }) {
+  const days = daysUntilDue(order);
+  if (days === undefined || order.status === 'CANCELLED') return null;
+  if (days < 0) return <span className="mt-1 inline-block whitespace-nowrap rounded-md bg-red-50 px-1.5 py-0.5 text-caption font-bold">{-days}d late</span>;
+  if (days <= 7) return <span className="mt-1 inline-block whitespace-nowrap rounded-md bg-amber-50 px-1.5 py-0.5 text-caption font-bold">{days === 0 ? 'Due today' : `In ${days}d`}</span>;
+  return null;
+}
+
 function OrderList({ orders, initialProcess = 'ALL', onSelect, onEdit, onDelete, deletingId, error, canDelete }: { orders: ProductionOrder[]; initialProcess?: ProcessColumn | 'ALL'; onSelect: (id: string) => void; onEdit: (order: ProductionOrder) => void; onDelete: (order: ProductionOrder) => void; deletingId: string; error: string; canDelete: boolean }) {
   const [query, setQuery] = usePageState('ProductionWorkspace.query', '');
   const [stageFilter, setStageFilter] = useState<string>(initialProcess);
+  const [quick, setQuick] = useState<QuickFilter>('ALL');
+  const [sort, setSort] = usePageState<OrderSort>('ProductionWorkspace.sort', 'newest');
   const term = query.trim().toLowerCase();
   const searched = orders.filter((order) => !term || [order.orderNumber, order.styleName, order.party?.name, order.supplier?.name].some((value) => value?.toLowerCase().includes(term)));
+  const quickCounts = {
+    ACTIVE: searched.filter((order) => matchesQuick(order, 'ACTIVE')),
+    LATE: searched.filter((order) => matchesQuick(order, 'LATE')),
+    SOON: searched.filter((order) => matchesQuick(order, 'SOON')),
+    READY: searched.filter((order) => matchesQuick(order, 'READY')),
+  };
+  const quickMatched = searched.filter((order) => matchesQuick(order, quick));
   // One chip per process that has orders (plus the chosen one), each with its count.
   const processes = PROCESS_COLUMNS
-    .map((process) => ({ process, count: searched.filter((order) => currentProcess(order) === process).length }))
+    .map((process) => ({ process, count: quickMatched.filter((order) => currentProcess(order) === process).length }))
     .filter(({ process, count }) => count > 0 || process === stageFilter);
-  const matchingOrders = searched.filter((order) => stageFilter === 'ALL' || stageFilter === currentProcess(order));
+  const matchingOrders = sortOrders(quickMatched.filter((order) => stageFilter === 'ALL' || stageFilter === currentProcess(order)), sort);
   const totalPieces = matchingOrders.reduce((total, order) => total + order.orderedQty, 0);
+  const totalValue = matchingOrders.reduce((total, order) => total + Number(order.summary.revenue || 0), 0);
   const totalCost = matchingOrders.reduce((total, order) => total + Number(order.summary.totalMakingCost || 0), 0);
-  const chip = (active: boolean) => clsx('inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition', active ? 'border-[#2348c8] bg-[#2348c8] text-white' : 'border-slate-200 bg-white hover:bg-slate-50');
+  const filtered = Boolean(term) || stageFilter !== 'ALL' || quick !== 'ALL';
+  const clearAll = () => { setQuery(''); setStageFilter('ALL'); setQuick('ALL'); };
+  const chip = (active: boolean) => clsx('inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-bold transition', active ? 'border-[#2348c8] bg-[#2348c8] text-white' : 'border-[#e4e9f2] bg-white hover:border-[#2348c8] hover:bg-[#eef3ff]');
+  const actionsFor = (order: ProductionOrder) => [
+    { label: 'View', icon: 'view' as const, onClick: () => onSelect(order.id) },
+    { label: 'Edit', icon: 'edit' as const, onClick: () => onEdit(order) },
+    canDelete && deletingId !== order.id && { label: 'Delete', icon: 'delete' as const, danger: true, onClick: () => onDelete(order) },
+  ];
+  const tiles: Array<{ id: Exclude<QuickFilter, 'ALL'>; label: string; icon: typeof Factory; tone: string; accent: string; hint: (list: ProductionOrder[]) => string }> = [
+    { id: 'ACTIVE', label: 'In production', icon: Activity, tone: 'bg-[#eef3ff] [&_svg]:text-[#2348c8]', accent: '#2348c8', hint: (list) => `${list.reduce((total, order) => total + order.orderedQty, 0).toLocaleString('en-IN')} pcs` },
+    { id: 'LATE', label: 'Late', icon: TriangleAlert, tone: 'bg-red-50 [&_svg]:text-red-600', accent: '#dc2626', hint: (list) => (list.length ? 'Past the delivery date' : 'Nothing overdue') },
+    { id: 'SOON', label: 'Due in 7 days', icon: CalendarClock, tone: 'bg-amber-50 [&_svg]:text-amber-600', accent: '#d97706', hint: (list) => (list.length ? 'Delivery this week' : 'Nothing due this week') },
+    { id: 'READY', label: 'Ready to dispatch', icon: PackageCheck, tone: 'bg-emerald-50 [&_svg]:text-emerald-600', accent: '#059669', hint: (list) => `${list.reduce((total, order) => total + (order.stages.find((stage) => stage.type === 'FINAL')?.completedQty ?? 0), 0).toLocaleString('en-IN')} good pcs` },
+  ];
 
   return (
-    <section className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-      {/* Toolbar */}
-      <div className="flex flex-col gap-3 border-b border-slate-200 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <h2 className="text-sm font-extrabold">Orders</h2>
-          <p className="mt-0.5 text-xs">{matchingOrders.length} of {orders.length} orders · {totalPieces.toLocaleString('en-IN')} pcs</p>
-        </div>
-        <label className="relative w-full sm:w-80">
-          <span className="sr-only">Find production order</span>
-          <Search aria-hidden="true" size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input type="text" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search order, style, customer or supplier" className="h-10 w-full rounded-lg border border-slate-200 bg-white pl-9 pr-9 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100" />
-          {query && (
-            <button type="button" onClick={() => setQuery('')} aria-label="Clear search" className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100">
-              <X aria-hidden="true" size={14} />
+    <section className={clsx(styles.list, 'min-w-0 space-y-4')} aria-labelledby="orders-heading">
+      {/* Quick filters: each tile shows a count and narrows the list to those orders. */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" role="group" aria-label="Quick filters">
+        {tiles.map(({ id, label, icon: Icon, tone, accent, hint }, index) => {
+          const list = quickCounts[id];
+          const active = quick === id;
+          return (
+            <button key={id} type="button" aria-pressed={active} onClick={() => setQuick(active ? 'ALL' : id)} style={{ '--tile-accent': accent, '--i': index } as React.CSSProperties} className={clsx(theme.tile, theme.rise, 'group flex min-w-0 items-center gap-2.5 rounded-2xl border bg-white p-3 text-left sm:gap-3 sm:p-4 shadow-sm', active ? 'border-[#2348c8] shadow-[inset_0_0_0_1px_#2348c8]' : 'border-[#e4e9f2]')}>
+              <span aria-hidden="true" className={clsx(theme.tileIcon, 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg sm:h-10 sm:w-10 sm:rounded-xl', tone)}><Icon size={17} /></span>
+              <span className="relative min-w-0">
+                <span className="block text-caption font-bold uppercase leading-tight tracking-wider">{label}</span>
+                <span className={clsx(theme.tileValue, 'block text-xl font-extrabold tabular-nums')}>{list.length}</span>
+                <span className="block truncate text-caption">{hint(list)}</span>
+              </span>
             </button>
-          )}
-        </label>
+          );
+        })}
       </div>
 
-      {/* Process filter */}
-      <div className="flex gap-2 overflow-x-auto border-b border-slate-200 bg-slate-50 px-5 py-2.5" role="group" aria-label="Filter by current process">
-        <button type="button" aria-pressed={stageFilter === 'ALL'} onClick={() => setStageFilter('ALL')} className={chip(stageFilter === 'ALL')}>All <span className="tabular-nums opacity-80">{searched.length}</span></button>
-        {processes.map(({ process, count }) => (
-          <button key={process} type="button" aria-pressed={stageFilter === process} onClick={() => setStageFilter(process)} className={chip(stageFilter === process)}>
-            {processShortLabel(process)} <span className="tabular-nums opacity-80">{count}</span>
-          </button>
-        ))}
-      </div>
-
-      {error && <p role="alert" className="border-b border-red-100 bg-red-50 px-5 py-2 text-xs text-red-700">{error}</p>}
-
-      {matchingOrders.length === 0 ? (
-        <div className="px-5 py-12 text-center">
-          <p className="text-sm font-bold">No orders match</p>
-          <p className="mt-1 text-xs">Try another search or process.</p>
-          {(query || stageFilter !== 'ALL') && <button type="button" onClick={() => { setQuery(''); setStageFilter('ALL'); }} className="mt-3 text-xs font-bold text-[#2348c8]">Show all orders</button>}
+      <div className="min-w-0 overflow-hidden rounded-2xl border border-[#e4e9f2] bg-white shadow-sm">
+        {/* Toolbar */}
+        <div className="flex flex-col gap-3 border-b border-[#e4e9f2] px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="min-w-0">
+            <h2 id="orders-heading" className="text-base font-extrabold">Production orders</h2>
+            <p className="mt-0.5 text-xs">{matchingOrders.length === orders.length ? `${orders.length} ${orders.length === 1 ? 'order' : 'orders'}` : `${matchingOrders.length} of ${orders.length} orders`} · {totalPieces.toLocaleString('en-IN')} pcs</p>
+          </div>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <label className="relative w-full sm:w-80">
+              <span className="sr-only">Find production order</span>
+              <Search aria-hidden="true" size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input type="text" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search order, style, customer or supplier" className="h-10 w-full rounded-lg border border-[#d5dcea] bg-white pl-9 pr-9 text-sm outline-none transition focus:border-[#2348c8] focus:ring-2 focus:ring-[#2348c8]/15" />
+              {query && (
+                <button type="button" onClick={() => setQuery('')} aria-label="Clear search" className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full hover:bg-slate-100">
+                  <X aria-hidden="true" size={14} />
+                </button>
+              )}
+            </label>
+            <label className="relative flex items-center">
+              <span className="sr-only">Sort orders</span>
+              <ArrowUpDown aria-hidden="true" size={14} className="pointer-events-none absolute left-3 text-[#2348c8]" />
+              <select value={sort} onChange={(event) => setSort(event.target.value as OrderSort)} className="h-10 w-full rounded-lg border border-[#d5dcea] bg-white pl-8 pr-8 text-xs font-bold outline-none transition focus:border-[#2348c8] focus:ring-2 focus:ring-[#2348c8]/15 sm:w-auto">
+                {(Object.keys(SORT_LABELS) as OrderSort[]).map((key) => <option key={key} value={key}>{SORT_LABELS[key]}</option>)}
+              </select>
+            </label>
+          </div>
         </div>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[860px] text-left text-sm">
-            <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-caption font-bold uppercase tracking-wider">
-                <th className="px-5 py-2.5">Order</th>
-                <th className="px-3 py-2.5">Customer</th>
-                <th className="px-3 py-2.5">Process</th>
-                <th className="px-3 py-2.5 text-right">Pieces</th>
-                <th className="px-3 py-2.5">Progress</th>
-                <th className="px-3 py-2.5">Delivery</th>
-                <th className="px-3 py-2.5 text-right">Cost so far</th>
-                <th className="w-12 px-2 py-2.5"><span className="sr-only">Actions</span></th>
-              </tr>
-            </thead>
-            <tbody>
+
+        {/* Process filter */}
+        <div className="flex items-center gap-2 overflow-x-auto border-b border-[#e4e9f2] bg-[#f8faff] px-5 py-2.5" role="group" aria-label="Filter by current process">
+          <button type="button" aria-pressed={stageFilter === 'ALL'} onClick={() => setStageFilter('ALL')} className={chip(stageFilter === 'ALL')}>All stages <span className="tabular-nums">{quickMatched.length}</span></button>
+          {processes.map(({ process, count }) => (
+            <button key={process} type="button" aria-pressed={stageFilter === process} onClick={() => setStageFilter(process)} className={chip(stageFilter === process)}>
+              {processShortLabel(process)} <span className="tabular-nums">{count}</span>
+            </button>
+          ))}
+          {filtered && <button type="button" onClick={clearAll} className="ml-auto inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-3 text-xs font-bold hover:bg-[#eef3ff]"><X aria-hidden="true" size={13} />Clear filters</button>}
+        </div>
+
+        {error && <p role="alert" className="border-b border-red-100 bg-red-50 px-5 py-2 text-xs">{error}</p>}
+
+        {matchingOrders.length === 0 ? (
+          <div className="px-5 py-12 text-center">
+            <p className="text-sm font-bold">No orders match</p>
+            <p className="mt-1 text-xs">Try another search, stage or quick filter.</p>
+            {filtered && <button type="button" onClick={clearAll} className="mt-3 text-xs font-bold text-[#2348c8] hover:underline">Show all orders</button>}
+          </div>
+        ) : (
+          <>
+            {/* Cards below 1280px wide, where the table would not fit beside the sidebar. */}
+            <ul className="grid gap-3 p-4 sm:grid-cols-2 xl:hidden">
               {matchingOrders.map((order) => {
-                const days = daysUntilDue(order);
-                const open = !['DISPATCHED', 'COMPLETED', 'CANCELLED'].includes(order.status);
-                const late = open && days !== undefined && days < 0;
-                const soon = open && days !== undefined && days >= 0 && days <= 7;
+                const process = currentProcess(order);
+                const Icon = processIcon(process);
+                const progress = Math.min(order.summary.progressPercent, 100);
                 return (
-                  <tr key={order.id} onClick={(event) => { if (!(event.target as HTMLElement).closest('button, a')) onSelect(order.id); }} className="cursor-pointer border-b border-slate-100 transition last:border-0 hover:bg-blue-50/60">
-                    <td className="px-5 py-3">
-                      <button type="button" onClick={() => onSelect(order.id)} className="font-extrabold hover:underline" aria-label={`View details for ${order.orderNumber}`}>{order.orderNumber}</button>
-                      <span className="block max-w-[14rem] truncate text-xs">{order.styleName}</span>
-                    </td>
-                    <td className="max-w-[12rem] truncate px-3 py-3 font-semibold">{order.party.name}</td>
-                    <td className="px-3 py-3">
-                      <span className="flex flex-col items-start gap-1"><StatusBadge status={order.status} /><span className="text-xs">{processLabel(currentProcess(order))}</span></span>
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-3 text-right font-bold tabular-nums">{order.orderedQty.toLocaleString('en-IN')}</td>
-                    <td className="px-3 py-3">
-                      <span className="flex items-center gap-2">
-                        <span className="h-1.5 w-20 overflow-hidden rounded-full bg-slate-100"><span className="block h-full rounded-full bg-[#2348c8]" style={{ width: `${Math.min(order.summary.progressPercent, 100)}%` }} /></span>
-                        <span className="text-xs font-bold tabular-nums">{order.summary.progressPercent}%</span>
-                      </span>
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-3 text-xs font-semibold">
-                      {order.dueDate ? formatDate(order.dueDate) : 'No date'}
-                      {late && <span className="mt-1 block w-fit rounded-md bg-red-50 px-1.5 py-0.5 text-caption font-bold text-red-700">{-(days ?? 0)}d late</span>}
-                      {soon && <span className="mt-1 block w-fit rounded-md bg-amber-50 px-1.5 py-0.5 text-caption font-bold text-amber-800">{days === 0 ? 'Due today' : `In ${days}d`}</span>}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-3 text-right font-extrabold tabular-nums">{formatCurrency(order.summary.totalMakingCost)}</td>
-                    <td className="px-2 py-3 text-center">
-                      <RowActions
-                        label={`Actions for ${order.orderNumber}`}
-                        actions={[
-                          { label: 'View', icon: 'view', onClick: () => onSelect(order.id) },
-                          { label: 'Edit', icon: 'edit', onClick: () => onEdit(order) },
-                          canDelete && deletingId !== order.id && { label: 'Delete', icon: 'delete', danger: true, onClick: () => onDelete(order) },
-                        ]}
-                      />
-                    </td>
-                  </tr>
+                  <li key={order.id} className="min-w-0">
+                    <article onClick={(event) => { if (!(event.target as HTMLElement).closest('button, a, [role="menu"]')) onSelect(order.id); }} className={clsx(theme.card, 'flex h-full cursor-pointer flex-col rounded-xl border border-[#e4e9f2] bg-white p-4', order.status === 'CANCELLED' && 'opacity-75')}>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <button type="button" onClick={() => onSelect(order.id)} className="break-all text-left text-sm font-extrabold hover:underline" aria-label={`View details for ${order.orderNumber}`}>{order.orderNumber}</button>
+                          <p className="truncate text-xs">{order.styleName}</p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1"><StatusBadge status={order.status} /><RowActions label={`Actions for ${order.orderNumber}`} actions={actionsFor(order)} /></div>
+                      </div>
+                      <p className="mt-2 truncate text-xs font-semibold">{order.party.name}</p>
+                      <div className="mt-3 flex items-center gap-2 text-xs">
+                        <span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#eef3ff] [&_svg]:text-[#2348c8]"><Icon size={13} /></span>
+                        <span className="min-w-0 flex-1 truncate font-semibold">{processLabel(process)}</span>
+                        <span className="font-bold tabular-nums">{progress}%</span>
+                      </div>
+                      <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-[#e4e9f2]"><span className={clsx(theme.fill, 'relative block h-full rounded-full')} style={{ width: `${progress}%` }} /></span>
+                      <dl className="mt-3 grid grid-cols-3 gap-2 border-t border-[#eef1f6] pt-3 text-xs">
+                        <div><dt className="text-caption">Pieces</dt><dd className="font-extrabold tabular-nums">{order.orderedQty.toLocaleString('en-IN')}</dd></div>
+                        <div><dt className="text-caption">Delivery</dt><dd className="font-bold">{order.dueDate ? formatDate(order.dueDate) : 'No date'}</dd><dd><DueNote order={order} /></dd></div>
+                        <div className="text-right"><dt className="text-caption">Value</dt><dd className="font-extrabold tabular-nums">{formatCurrency(order.summary.revenue)}</dd></div>
+                      </dl>
+                    </article>
+                  </li>
                 );
               })}
-            </tbody>
-            <tfoot>
-              <tr className="border-t border-slate-200 bg-slate-50 font-extrabold">
-                <td className="px-5 py-3" colSpan={3}>Total · {matchingOrders.length} {matchingOrders.length === 1 ? 'order' : 'orders'}</td>
-                <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">{totalPieces.toLocaleString('en-IN')}</td>
-                <td colSpan={2} />
-                <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">{formatCurrency(totalCost)}</td>
-                <td />
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-      )}
+            </ul>
+
+            <div className="hidden xl:block">
+              <table className={clsx(styles.table, 'w-full text-left text-sm')}>
+                <thead>
+                  <tr className="border-b border-[#e4e9f2] text-caption font-bold uppercase tracking-wider">
+                    <th className="px-5 py-3">Order</th>
+                    <th className="px-3 py-3">Customer</th>
+                    <th className="px-3 py-3">Stage</th>
+                    <th className="px-3 py-3 text-right">Pieces</th>
+                    <th className="px-3 py-3">Progress</th>
+                    <th className="px-3 py-3">Delivery</th>
+                    <th className="px-3 py-3 text-right">Value · cost</th>
+                    <th className="w-12 px-2 py-3"><span className="sr-only">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {matchingOrders.map((order) => {
+                    const process = currentProcess(order);
+                    const Icon = processIcon(process);
+                    const step = PRODUCTION_PIPELINE.indexOf(process as ProductionStageType);
+                    const progress = Math.min(order.summary.progressPercent, 100);
+                    return (
+                      <tr key={order.id} onClick={(event) => { if (!(event.target as HTMLElement).closest('button, a, [role="menu"]')) onSelect(order.id); }} className={clsx(theme.sweep, 'border-b border-[#eef1f6] last:border-0', order.status === 'CANCELLED' && 'opacity-75')}>
+                        <td className="px-5 py-3.5">
+                          <button type="button" onClick={() => onSelect(order.id)} className="font-extrabold hover:underline" aria-label={`View details for ${order.orderNumber}`}>{order.orderNumber}</button>
+                          <span className="block max-w-[15rem] truncate text-xs" title={order.styleName}>{order.styleName}</span>
+                        </td>
+                        <td className="max-w-[12rem] px-3 py-3.5"><span className="block truncate font-semibold" title={order.party.name}>{order.party.name}</span>{order.supplier && <span className="block truncate text-caption" title={order.supplier.name}>via {order.supplier.name}</span>}</td>
+                        <td className="px-3 py-3.5">
+                          <span className="flex items-center gap-2.5">
+                            <span aria-hidden="true" className={clsx(styles.stageIcon, 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#eef3ff] [&_svg]:text-[#2348c8]')}><Icon size={15} /></span>
+                            <span className="min-w-0">
+                              <span className="block whitespace-nowrap text-xs font-bold">{processLabel(process)}{step >= 0 && <span className="font-normal"> · {step + 1}/{PRODUCTION_PIPELINE.length}</span>}</span>
+                              <span className="mt-0.5 block"><StatusBadge status={order.status} /></span>
+                            </span>
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3.5 text-right font-extrabold tabular-nums">{order.orderedQty.toLocaleString('en-IN')}</td>
+                        <td className="px-3 py-3.5">
+                          <span className="flex items-center gap-2">
+                            <span className="h-1.5 w-20 overflow-hidden rounded-full bg-[#e4e9f2]"><span className={clsx(theme.fill, 'relative block h-full rounded-full')} style={{ width: `${progress}%` }} /></span>
+                            <span className="text-xs font-bold tabular-nums">{progress}%</span>
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3.5 text-xs font-semibold">
+                          {order.dueDate ? formatDate(order.dueDate) : 'No date'}
+                          <span className="block"><DueNote order={order} /></span>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3.5 text-right">
+                          <span className="block font-extrabold tabular-nums">{formatCurrency(order.summary.revenue)}</span>
+                          <span className="block text-caption tabular-nums">Cost {formatCurrency(order.summary.totalMakingCost)}</span>
+                        </td>
+                        <td className="px-2 py-3.5 text-center"><RowActions label={`Actions for ${order.orderNumber}`} actions={actionsFor(order)} /></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-t border-[#e4e9f2] bg-[#f8faff] px-5 py-3 text-xs tabular-nums">
+              <span className="font-bold">{matchingOrders.length} {matchingOrders.length === 1 ? 'order' : 'orders'}</span>
+              <span className="flex flex-wrap gap-x-6 gap-y-1">
+                <span>Pieces <strong>{totalPieces.toLocaleString('en-IN')}</strong></span>
+                <span>Order value <strong>{formatCurrency(totalValue)}</strong></span>
+                <span>Cost so far <strong>{formatCurrency(totalCost)}</strong></span>
+              </span>
+            </div>
+          </>
+        )}
+      </div>
     </section>
   );
 }
+
+/** Orders in these states are closed: the server refuses stage changes (or, once dispatched, would reopen the order). */
+const CLOSED_ORDER_STATUSES: ProductionOrderStatus[] = ['DISPATCHED', 'COMPLETED', 'CANCELLED'];
+
+/** Same rule as the server summary: per-kg stages charge the output weight, per-piece stages every piece checked. */
+function stageCost(stage: ProductionStage) {
+  const chargeable = stage.rateUnit === 'KG' ? Number(stage.outputWeightKg || 0) : stage.completedQty + stage.rejectedQty;
+  return chargeable * Number(stage.rate || 0) + Number(stage.otherCost || 0);
+}
+
+/** Good pieces after the last finished stage (the master only repeats the ordered quantity). */
+function latestGoodPieces(stages: ProductionStage[]) {
+  const finished = stages.filter((stage) => stage.status === 'COMPLETED' && stage.type !== 'MASTER');
+  const last = finished[finished.length - 1];
+  return last ? { qty: last.completedQty, after: STAGE_META[last.type].label } : null;
+}
+
+const outlineButton = 'inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-lg border border-[#e4e9f2] bg-white px-3.5 text-xs font-bold transition hover:border-[#2348c8] hover:bg-[#eef3ff] disabled:opacity-50';
+
 function OrderDetail({
   order,
   error,
@@ -620,6 +808,7 @@ function OrderDetail({
   onEditMaster,
   onShare,
   onDelete,
+  onNewOrder,
   deleting,
   canDelete,
 }: {
@@ -635,269 +824,597 @@ function OrderDetail({
   onEditMaster: () => void;
   onShare: () => void;
   onDelete: () => void;
+  onNewOrder: () => void;
   deleting: boolean;
   canDelete: boolean;
 }) {
-  const nextAction = order.status === 'READY' ? { label: 'Mark dispatched', status: 'DISPATCHED' as const } : order.status === 'DISPATCHED' ? { label: 'Complete order', status: 'COMPLETED' as const } : null;
   const [confirmDate, setConfirmDate] = useState(() => new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10));
+  const [confirmComplete, setConfirmComplete] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  // The server cancels only confirmed orders (a draft is deleted instead); a dispatched or completed order has left production.
+  const cancellable = ['CONFIRMED', 'IN_PRODUCTION', 'READY'].includes(order.status);
   const stages = sortProductionStages(order.stages);
+  // Reopening restores the status the server itself would give these stages (the rule it applies after every stage update):
+  // all stages completed → Ready, any stage started → In production, otherwise Confirmed.
+  const reopenStatus: ProductionOrderStatus = stages.length > 0 && stages.every((stage) => stage.status === 'COMPLETED')
+    ? 'READY'
+    : stages.some((stage) => stage.status !== 'PENDING') ? 'IN_PRODUCTION' : 'CONFIRMED';
+  const isDraft = order.status === 'DRAFT';
+  const locked = CLOSED_ORDER_STATUSES.includes(order.status);
+  const current = currentProcess(order);
+  const days = daysUntilDue(order);
+  const good = latestGoodPieces(stages);
+  const rejected = stages.reduce((total, stage) => total + stage.rejectedQty, 0);
+  const progress = Math.min(order.summary.progressPercent, 100);
+  const finalGood = stages.find((stage) => stage.type === 'FINAL')?.completedQty ?? 0;
+  const colorCount = Object.keys(order.sizeColorBreakdown ?? {}).length || (order.color ? 1 : 0);
+  const sizeCount = Object.keys(order.sizeBreakdown ?? {}).length;
+  const dueText = days === undefined ? (order.dueDate ? 'Closed order' : 'Not set') : days < 0 ? `${-days} ${days === -1 ? 'day' : 'days'} late` : days === 0 ? 'Due today' : `In ${days} ${days === 1 ? 'day' : 'days'}`;
+
   return (
     <div className="min-w-0 space-y-4">
-      <section className="card overflow-hidden">
-        <div className="relative overflow-hidden bg-slate-950 px-4 py-4 text-white sm:px-5">
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_10%_0%,rgba(37,99,235,0.35),transparent_38%),radial-gradient(circle_at_95%_100%,rgba(124,58,237,0.22),transparent_42%)]" />
-          <div className="pointer-events-none absolute inset-0 opacity-[0.06] [background-image:linear-gradient(rgba(255,255,255,0.2)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.2)_1px,transparent_1px)] [background-size:30px_30px]" />
-          <div className="relative flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <div className="mb-1 flex flex-wrap items-center gap-2"><StatusBadge status={order.status} /><span className="text-caption text-slate-400">Created {formatDate(order.createdAt)}</span></div>
-              <h2 className="text-lg font-extrabold tracking-tight">{order.styleName}</h2>
-              <p className="text-xs text-slate-400">Order {order.orderNumber}</p>
+      {/* Header: one place for the order number, status, actions and the key figures. Solid colours only (the theme turns gradients white). */}
+      <section className="overflow-hidden rounded-2xl border border-[#e4e9f2] bg-white shadow-sm" aria-labelledby="order-heading">
+        <div className="flex flex-col gap-4 p-5 lg:flex-row lg:items-start lg:justify-between">
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#eef3ff] [&_svg]:text-[#2348c8]" aria-hidden="true"><Factory size={22} /></span>
+            <div className="min-w-0">
+              <Link href="/production" className="inline-flex items-center gap-1 text-xs font-semibold hover:underline"><ArrowLeft aria-hidden="true" size={13} />Production orders</Link>
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                <h1 id="order-heading" className="break-all text-xl font-extrabold tracking-tight sm:text-2xl">{order.orderNumber}</h1>
+                <StatusBadge status={order.status} />
+                {days !== undefined && days <= 7 && <span className={clsx('whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold', days < 0 ? 'bg-red-50' : 'bg-amber-50')}>{dueText}</span>}
+              </div>
+              <p className="mt-1 text-sm"><strong>{order.styleName}</strong> · {order.party.name} · Created {formatDate(order.createdAt)}</p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {order.status === 'DRAFT' && <label className="text-caption text-slate-300">Confirm date<input type="date" aria-label="Confirmation date" value={confirmDate} onChange={(event) => setConfirmDate(event.target.value)} className="mt-1 block rounded-lg border border-white/20 bg-slate-900 px-2 py-1.5 text-xs text-white" /></label>}
-              <button type="button" onClick={onEditMaster} className="inline-flex items-center gap-2 rounded-lg border border-white/20 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-white/10"><Pencil aria-hidden="true" size={14} />Edit order</button>
-              <button type="button" onClick={onShare} className="inline-flex items-center gap-2 rounded-lg border border-white/20 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-white/10"><Share2 aria-hidden="true" size={14} />Share for confirmation</button>
-              {canDelete && <button type="button" disabled={deleting} onClick={onDelete} className="inline-flex items-center gap-2 rounded-lg border border-red-400/30 px-3.5 py-2 text-xs font-bold text-red-200 transition hover:bg-red-500/10 disabled:opacity-50"><Trash2 aria-hidden="true" size={14} />{deleting ? 'Deleting...' : 'Delete'}</button>}
-              {order.status === 'DRAFT' && <button type="button" disabled={updatingStatus || !confirmDate} onClick={() => onConfirm(confirmDate)} className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-bold text-white shadow-lg shadow-blue-950/40 transition hover:-translate-y-0.5 hover:bg-blue-500 disabled:opacity-60 disabled:hover:translate-y-0">Confirm order <ArrowRight aria-hidden="true" size={15} /></button>}
-            </div>
-            {nextAction && (
-              <button type="button" disabled={updatingStatus} onClick={() => onChangeStatus(nextAction.status)} className="inline-flex items-center justify-center gap-2 rounded-lg bg-white px-3.5 py-2 text-xs font-bold text-slate-900 shadow-lg transition hover:-translate-y-0.5 hover:bg-blue-50 disabled:opacity-60 disabled:hover:translate-y-0">
-                {nextAction.label} <ArrowRight aria-hidden="true" size={15} />
-              </button>
-            )}
+          </div>
+          <div className="flex flex-wrap gap-2 lg:max-w-[52%] lg:justify-end">
+            <button type="button" onClick={onEditMaster} className={outlineButton}><Pencil aria-hidden="true" size={14} className="text-[#2348c8]" />Edit order</button>
+            <button type="button" onClick={onShare} className={outlineButton}><Share2 aria-hidden="true" size={14} className="text-[#2348c8]" />Share for confirmation</button>
+            <button type="button" onClick={onNewOrder} className={outlineButton}><Plus aria-hidden="true" size={14} className="text-[#2348c8]" />New order</button>
+            {cancellable && <button type="button" disabled={updatingStatus} onClick={() => setConfirmCancel(true)} className="inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-lg border border-red-200 bg-white px-3.5 text-xs font-bold transition hover:bg-red-50 disabled:opacity-50"><Ban aria-hidden="true" size={14} className="text-red-600" />Cancel order</button>}
+            {canDelete &&<button type="button" disabled={deleting} onClick={onDelete} className="inline-flex h-9 items-center gap-2 rounded-lg border border-red-200 bg-white px-3.5 text-xs font-bold transition hover:bg-red-50 disabled:opacity-50"><Trash2 aria-hidden="true" size={14} className="text-red-600" />{deleting ? 'Deleting...' : 'Delete'}</button>}
           </div>
         </div>
-        {error && <div role="alert" className="border-b border-red-100 bg-red-50 px-4 py-2 text-xs text-red-700">{error}</div>}
-        <div className="grid grid-cols-2 divide-x divide-y divide-slate-100 sm:grid-cols-3 lg:grid-cols-6 lg:divide-y-0">
-          <InfoCell icon={Users} label="Party" value={order.party.name} />
-          <InfoCell icon={Truck} label="Supplier" value={order.supplier?.name || 'Not assigned'} sub={order.supplier?.phone || undefined} />
-          <InfoCell icon={Boxes} label="Fabric" value={[order.fabricName, order.fabricGsm].filter(Boolean).join(' · ') || '—'} />
-          <InfoCell icon={Palette} label="Colour" value={order.color || '—'} />
-          <InfoCell icon={PackageCheck} label="Order qty" value={`${order.orderedQty.toLocaleString('en-IN')} pcs`} />
-          <InfoCell icon={CalendarDays} label="Due date" value={formatDate(order.dueDate)} />
-        </div>
-        {order.sizeBreakdown && Object.keys(order.sizeBreakdown).length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 px-4 py-3 sm:px-5">
-            <span className="mr-1 text-caption font-bold uppercase tracking-wider text-slate-400">Size breakdown</span>
-            {Object.entries(order.sizeBreakdown).map(([size, quantity]) => (
-              <span key={size} className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-700">{size} <strong className="ml-1 text-slate-950">{quantity}</strong></span>
-            ))}
+
+        {isDraft && (
+          <div className="flex flex-col gap-3 border-t border-[#e4e9f2] bg-[#eef3ff] px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm"><strong>Draft order.</strong> Check the details and images, share them for confirmation, then confirm to start production.</p>
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="text-xs font-semibold">Confirmed on<input type="date" aria-label="Confirmation date" value={confirmDate} onChange={(event) => setConfirmDate(event.target.value)} className="mt-1 block h-9 rounded-lg border border-[#d5dcea] bg-white px-2 text-xs" /></label>
+              <button type="button" disabled={updatingStatus || !confirmDate} onClick={() => onConfirm(confirmDate)} className="btn-primary inline-flex h-9 items-center gap-2 whitespace-nowrap disabled:opacity-60">{updatingStatus ? 'Confirming...' : 'Confirm order'} <ArrowRight aria-hidden="true" size={15} /></button>
+            </div>
           </div>
         )}
+        {(order.status === 'READY' || order.status === 'DISPATCHED') && (
+          <div className="flex flex-col gap-3 border-t border-emerald-100 bg-emerald-50 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm">{order.status === 'READY'
+              ? <><strong>All stages are complete.</strong> {finalGood.toLocaleString('en-IN')} good pieces are ready to dispatch.</>
+              : <><strong>Dispatched.</strong> Complete the order once the customer has received it. A completed order can no longer be changed.</>}</p>
+            <button type="button" disabled={updatingStatus} onClick={() => (order.status === 'READY' ? onChangeStatus('DISPATCHED') : setConfirmComplete(true))} className="btn-primary inline-flex h-9 items-center gap-2 whitespace-nowrap disabled:opacity-60">
+              {order.status === 'READY' ? 'Mark dispatched' : 'Complete order'} <ArrowRight aria-hidden="true" size={15} />
+            </button>
+          </div>
+        )}
+        {order.status === 'CANCELLED' && (
+          <div className="flex flex-col gap-3 border-t border-red-100 bg-red-50 px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="flex items-start gap-2 text-sm">
+              <Ban aria-hidden="true" size={16} className="mt-0.5 shrink-0 text-red-600" />
+              <span><strong>This order is cancelled.</strong> Its stages are locked. The stages, costs and images recorded so far are kept. Reopen it to carry on from where it stopped.</span>
+            </p>
+            <button type="button" disabled={updatingStatus} onClick={() => onChangeStatus(reopenStatus)} title={`Reopens as ${reopenStatus.replace('_', ' ').toLowerCase()}`} className={outlineButton}>
+              <RotateCcw aria-hidden="true" size={14} className="text-[#2348c8]" />{updatingStatus ? 'Reopening...' : 'Reopen order'}
+            </button>
+          </div>
+        )}
+        {error && <div role="alert" className="border-t border-red-100 bg-red-50 px-5 py-2 text-xs">{error}</div>}
+
+        <dl className="grid grid-cols-2 gap-px border-t border-[#e4e9f2] bg-[#e4e9f2] sm:grid-cols-3 xl:grid-cols-6">
+          <Kpi label="Ordered" value={`${order.orderedQty.toLocaleString('en-IN')} pcs`} sub={[colorCount && `${colorCount} ${colorCount === 1 ? 'colour' : 'colours'}`, sizeCount && `${sizeCount} ${sizeCount === 1 ? 'size' : 'sizes'}`].filter(Boolean).join(' · ') || '—'} />
+          <Kpi label="Good pieces" value={good ? `${good.qty.toLocaleString('en-IN')} pcs` : '—'} sub={good ? `after ${good.after}` : isDraft ? 'Starts after confirmation' : 'No stage finished yet'} />
+          <Kpi label="Rejected" value={`${rejected.toLocaleString('en-IN')} pcs`} sub={rejected && order.orderedQty ? `${((rejected / order.orderedQty) * 100).toFixed(1)}% of the order` : 'None so far'} />
+          <Kpi label="Progress" value={`${progress}%`} sub={order.status === 'READY' ? 'Ready to dispatch' : `Now: ${processLabel(current)}`}>
+            <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-[#e4e9f2]"><span className="block h-full rounded-full bg-[#2348c8]" style={{ width: `${progress}%` }} /></span>
+          </Kpi>
+          <Kpi label="Cost so far" value={formatCurrency(order.summary.totalMakingCost)} sub={`${formatCurrency(order.summary.costPerPiece)} / ordered pc`} />
+          <Kpi label="Delivery" value={order.dueDate ? formatDate(order.dueDate) : 'No date'} sub={dueText} tone={days !== undefined && days < 0 ? 'late' : undefined} />
+        </dl>
       </section>
 
-      <MasterDetails order={order} />
-      {order.images && <ProductionImages order={order} onUpdated={onUpdated} />}
-      {order.status !== 'DRAFT' && <>
-        <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          {/* Header */}
-          <div className="flex flex-col gap-3 border-b border-slate-100 bg-slate-50/70 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-            <div>
-              <h3 className="text-sm font-extrabold text-slate-950">
-                Production Workflow
-              </h3>
-
-              <p className="mt-1 text-xs text-slate-500">
-                Update DC, quantity, unit and cost at every stage.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-3 rounded-xl border border-blue-100 bg-blue-50 px-3 py-2">
-              <div>
-                <p className="text-caption font-bold uppercase tracking-wider text-blue-400">
-                  Overall Progress
-                </p>
-
-                <p className="text-sm font-black text-blue-700">
-                  {order.summary.progressPercent}%
-                </p>
-              </div>
-
-              <div className="h-2 w-20 overflow-hidden rounded-full bg-blue-100">
-                <div
-                  className="h-full rounded-full bg-blue-600 transition-all duration-500"
-                  style={{
-                    width: `${Math.min(
-                      order.summary.progressPercent,
-                      100,
-                    )}%`,
-                  }}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Workflow Cards */}
-          <div className="p-4 sm:p-5">
-            <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-blue-100 bg-blue-50/70 px-3 py-2.5">
-              <span className="mr-1 text-caption font-bold uppercase tracking-wider text-blue-500">Good quantity flow</span>
-              {stages.map((stage, index) => (
-                <div key={`flow-${stage.id}`} className="flex items-center gap-2">
-                  {index > 0 && <ArrowRight aria-hidden="true" size={13} className="text-blue-300" />}
-                  <span className={clsx('rounded-lg border px-2 py-1 text-caption font-bold', stage.status === 'COMPLETED' ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : stage.status === 'IN_PROGRESS' ? 'border-blue-200 bg-white text-blue-700' : 'border-slate-200 bg-white text-slate-500')}>
-                    {STAGE_META[stage.type].shortLabel} · {stage.issuedQty} pcs
-                  </span>
-                </div>
-              ))}
-              <span className="ml-auto text-caption text-slate-500">Rejected pieces do not move forward.</span>
-            </div>
-            <div className="grid gap-4 md:grid-cols-2">
-              {stages.map((stage, index) => {
-                const nextStage = stages[index + 1];
-                return (
-                  <div
-                    key={stage.id}
-                    className="
-            group
-            relative
-            overflow-hidden
-            rounded-2xl
-            border
-            border-slate-200
-            bg-gradient-to-br
-            from-white
-            to-slate-50/70
-            p-2
-            shadow-[0_4px_15px_rgba(15,23,42,0.04)]
-            transition-all
-            duration-300
-            hover:-translate-y-1
-            hover:border-blue-200
-            hover:bg-blue-50/40
-            hover:shadow-[0_15px_35px_rgba(15,23,42,0.10)]
-          "
-                  >
-                    {/* Stage Number */}
-                    <div className="mb-2 flex items-center justify-between px-1 pt-1">
-                      <div className="flex h-7 min-w-7 items-center justify-center rounded-lg bg-slate-900 px-2 text-caption font-black text-white transition-colors group-hover:bg-blue-600">
-                        {String(index + 1).padStart(2, "0")}
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => onEditStage(stage)}
-                        className="
-                rounded-lg
-                bg-blue-600
-                px-3
-                py-1.5
-                text-caption
-                font-bold
-                text-white
-                shadow-sm
-                transition-all
-                hover:bg-blue-700
-                hover:shadow-md
-                active:scale-95
-              "
-                      >
-                        Edit
-                      </button>
-                    </div>
-
-                    {/* Existing Stage Card */}
-                    <StageCard
-                      stage={stage}
-                      onEdit={() => onEditStage(stage)}
-                    />
-
-                    {stage.status === 'COMPLETED' && nextStage && (
-                      <div className="mx-1 mt-2 rounded-lg border border-emerald-100 bg-emerald-50 px-2.5 py-2 text-caption font-semibold text-emerald-700">
-                        {stage.completedQty.toLocaleString('en-IN')} good pcs issued to {STAGE_META[nextStage.type].label}
-                      </div>
-                    )}
-
-                    {/* Hover bottom line */}
-                    <div className="absolute bottom-0 left-0 h-[3px] w-0 bg-blue-600 transition-all duration-300 group-hover:w-full" />
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-
-        <section className="grid min-w-0 gap-4 2xl:grid-cols-[minmax(0,1fr)_320px]">
-          <div className="card overflow-hidden">
-            <div className="flex flex-col items-start gap-2 border-b border-slate-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-              <div className="flex items-center gap-2.5"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600"><Boxes aria-hidden="true" size={15} /></span><div><h3 className="text-sm font-bold text-slate-950">Material & accessory costing</h3><p className="text-xs text-slate-500">Fabric, trims, labels, packing and transport.</p></div></div>
-              <button type="button" onClick={onAddCost} className="btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs"><Plus aria-hidden="true" size={14} /> Add cost</button>
-            </div>
-            {order.costs.length === 0 ? (
-              <div className="px-5 py-8 text-center text-xs text-slate-500">No material costs added yet.</div>
-            ) : (
-              <>
-                <div className="divide-y divide-slate-100 md:hidden">
-                  {order.costs.map((cost) => (
-                    <div key={cost.id} className="p-4">
-                      <div className="flex min-w-0 items-start justify-between gap-3">
-                        <div className="min-w-0"><p className="break-words text-xs font-semibold text-slate-800">{cost.description}</p><p className="mt-0.5 text-caption text-slate-400">{labelize(cost.category)}</p></div>
-                        <button type="button" onClick={() => onRemoveCost(cost.id)} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600" aria-label={`Remove ${cost.description}`}><Trash2 aria-hidden="true" size={14} /></button>
-                      </div>
-                      <p className="mt-2 truncate text-xs text-slate-500">{cost.supplier?.name || 'No supplier'}</p>
-                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs"><span className="text-slate-500">{Number(cost.quantity).toLocaleString('en-IN')} × {formatCurrency(cost.rate)}</span><strong className="text-slate-900">{formatCurrency(cost.amount)}</strong></div>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="hidden overflow-x-auto md:block">
-                  <table className="w-full min-w-[590px] text-xs">
-                    <thead className="bg-slate-50 text-left text-caption uppercase tracking-wider text-slate-400"><tr><th className="px-4 py-2.5">Cost item</th><th className="px-4 py-2.5">Supplier</th><th className="px-4 py-2.5 text-right">Qty × rate</th><th className="px-4 py-2.5 text-right">Amount</th><th className="w-10" /></tr></thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {order.costs.map((cost) => (
-                        <tr key={cost.id} className="transition hover:bg-slate-50">
-                          <td className="px-4 py-3"><span className="font-semibold text-slate-800">{cost.description}</span><span className="mt-0.5 block text-caption text-slate-400">{labelize(cost.category)}</span></td>
-                          <td className="px-4 py-3 text-slate-500">{cost.supplier?.name || '—'}</td>
-                          <td className="px-4 py-3 text-right text-slate-500">{Number(cost.quantity).toLocaleString('en-IN')} × {formatCurrency(cost.rate)}</td>
-                          <td className="px-4 py-3 text-right font-bold text-slate-900">{formatCurrency(cost.amount)}</td>
-                          <td className="pr-3"><button type="button" onClick={() => onRemoveCost(cost.id)} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-300 transition hover:bg-red-50 hover:text-red-600" aria-label={`Remove ${cost.description}`}><Trash2 aria-hidden="true" size={14} /></button></td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            )}
-          </div>
+      <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="min-w-0 space-y-4">
+          {isDraft ? (
+            <section className="rounded-2xl border border-dashed border-[#c9d3e8] bg-white px-5 py-6 text-center">
+              <p className="text-sm font-bold">Production stages start after you confirm the order</p>
+              <p className="mt-1 text-xs">Confirming completes the master stage and sends all {order.orderedQty.toLocaleString('en-IN')} pieces to fabric purchase.</p>
+            </section>
+          ) : (
+            <>
+              {!locked && <StageEntryPanel order={order} stages={stages} onUpdated={onUpdated} onOpenFullForm={onEditStage} />}
+              <ProductionWorkflow order={order} stages={stages} locked={locked} onEditStage={onEditStage} />
+            </>
+          )}
+          {!isDraft && <MaterialCosts order={order} onAdd={onAddCost} onRemove={onRemoveCost} />}
+          <MasterDetails order={order} />
+          {order.images && <ProductionImages order={order} onUpdated={onUpdated} />}
+        </div>
+        <aside className="min-w-0 space-y-4 xl:sticky xl:top-4" aria-label="Order summary">
+          <OrderFacts order={order} />
           <CostSummary order={order} />
-        </section>
-      </>}
+        </aside>
+      </div>
+
+      {confirmCancel && (
+        <ConfirmDialog
+          title="Cancel this order?"
+          message={`${order.orderNumber} for ${order.party.name} will be cancelled and its stages locked. The stages, costs and images recorded so far are kept.`}
+          confirmLabel="Cancel order"
+          cancelLabel="Keep order"
+          busy={updatingStatus}
+          onCancel={() => setConfirmCancel(false)}
+          onConfirm={() => { setConfirmCancel(false); onChangeStatus('CANCELLED'); }}
+        />
+      )}
+      {confirmComplete && (
+        <ConfirmDialog
+          title="Complete this order?"
+          message={`${order.orderNumber} will be marked completed. After that its stages can no longer be updated.`}
+          confirmLabel="Complete order"
+          busy={updatingStatus}
+          onCancel={() => setConfirmComplete(false)}
+          onConfirm={() => { setConfirmComplete(false); onChangeStatus('COMPLETED'); }}
+        />
+      )}
     </div>
   );
 }
 
+function Kpi({ label, value, sub, tone, children }: { label: string; value: string; sub: string; tone?: 'late'; children?: React.ReactNode }) {
+  return (
+    <div className={clsx('min-w-0 px-5 py-3', tone === 'late' ? 'bg-red-50' : 'bg-white')}>
+      <dt className="text-caption font-bold uppercase tracking-wider">{label}</dt>
+      <dd className="mt-0.5 truncate text-base font-extrabold tabular-nums" title={value}>{value}</dd>
+      <dd className="truncate text-caption" title={sub}>{sub}</dd>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * Stage entry: the one place to record production, always on the current stage.
+ * Pieces come in from the previous stage's good output, each entry adds to what is already done, and completing the stage
+ * sends its good pieces on to the next stage (the server plans and issues them there), which then becomes the entry here.
+ */
+function StageEntryPanel({ order, stages, onUpdated, onOpenFullForm }: { order: ProductionOrder; stages: ProductionStage[]; onUpdated: (order: ProductionOrder) => void; onOpenFullForm: (stage: ProductionStage) => void }) {
+  const index = stages.findIndex((stage) => stage.status !== 'COMPLETED');
+  if (index < 0) return null; // every stage is done: the header offers Mark dispatched
+  const stage = stages[index];
+  return <StageEntryForm key={stage.id} order={order} stage={stage} step={index + 1} total={stages.length} previous={stages[index - 1]} next={stages[index + 1]} onUpdated={onUpdated} onOpenFullForm={onOpenFullForm} />;
+}
+
+function StageEntryForm({ order, stage, step, total, previous, next, onUpdated, onOpenFullForm }: { order: ProductionOrder; stage: ProductionStage; step: number; total: number; previous?: ProductionStage; next?: ProductionStage; onUpdated: (order: ProductionOrder) => void; onOpenFullForm: (stage: ProductionStage) => void }) {
+  const meta = STAGE_META[stage.type];
+  const Icon = meta.icon;
+  const isFabric = stage.type === 'FABRIC_PURCHASE';
+  // Pieces this stage works on: what was issued to it, or (if nothing was issued yet) the previous stage's good output.
+  const received = stage.issuedQty || stage.plannedQty || previous?.completedQty || 0;
+  const blank = () => ({ addGood: '', addRejected: '', partnerName: stage.partnerName ?? '', dcNumber: stage.dcNumber ?? '', rate: Number(stage.rate) ? String(stage.rate) : '', otherCost: Number(stage.otherCost) ? String(stage.otherCost) : '', rateUnit: stage.rateUnit ?? (isFabric ? 'KG' : 'PIECE'), inputWeightKg: stage.inputWeightKg ? String(stage.inputWeightKg) : '', outputWeightKg: stage.outputWeightKg ? String(stage.outputWeightKg) : '', notes: stage.notes ?? '' });
+  const [form, setForm] = useState(blank);
+  const [saving, setSaving] = useState<'save' | 'complete' | null>(null);
+  const [error, setError] = useState('');
+  const set = (key: keyof ReturnType<typeof blank>) => (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => { setError(''); setForm((current) => ({ ...current, [key]: event.target.value })); };
+
+  const addGood = Number(form.addGood || 0);
+  const addRejected = Number(form.addRejected || 0);
+  const good = stage.completedQty + addGood;
+  const rejected = stage.rejectedQty + addRejected;
+  const left = received - good - rejected;
+  // Completing counts every piece not yet entered as good (fabric purchase covers all pieces it received).
+  const finalGood = isFabric ? received - stage.rejectedQty : good + Math.max(left, 0);
+  const finalRejected = isFabric ? stage.rejectedQty : rejected;
+  const chargeable = form.rateUnit === 'KG' ? Number(form.outputWeightKg || 0) : finalGood + finalRejected;
+  const stageCostPreview = chargeable * Number(form.rate || 0) + Number(form.otherCost || 0);
+  const nextLabel = next ? STAGE_META[next.type].label : null;
+
+  function validate(complete: boolean) {
+    if (!received) return `No pieces have reached ${meta.label.toLowerCase()} yet. Complete ${previous ? STAGE_META[previous.type].label.toLowerCase() : 'the previous stage'} first.`;
+    if ([form.addGood, form.addRejected].some((value) => value !== '' && (!Number.isSafeInteger(Number(value)) || Number(value) < 0))) return 'Enter whole numbers of pieces (0 or more).';
+    if (!isFabric && left < 0) return `That is ${-left} more than the ${received} pieces received. Check the good and rejected counts.`;
+    if (!complete && !isFabric && addGood + addRejected === 0 && form.partnerName === (stage.partnerName ?? '') && form.dcNumber === (stage.dcNumber ?? '') && form.rate === (Number(stage.rate) ? String(stage.rate) : '') && form.notes === (stage.notes ?? '') && form.outputWeightKg === (stage.outputWeightKg ? String(stage.outputWeightKg) : '')) return 'Enter the good or rejected pieces to add, or change a detail, before saving.';
+    if (form.rateUnit === 'KG' && (complete || Number(form.rate) > 0) && !(Number(form.outputWeightKg) > 0)) return `Enter the ${isFabric ? 'fabric weight' : 'output weight'} in kg: this stage is charged per kilogram.`;
+    if (isFabric && Number(form.rate) > 0 && order.costs.some((cost) => cost.category === 'FABRIC')) return 'Fabric is already entered as a material cost. Leave the rate empty here, or remove that cost, so it is not counted twice.';
+    if (complete && next && next.completedQty + next.rejectedQty > finalGood) return `${STAGE_META[next.type].label} already has ${next.completedQty + next.rejectedQty} pieces processed, more than ${finalGood}. Correct it first.`;
+    return '';
+  }
+
+  async function save(complete: boolean) {
+    if (saving) return;
+    const problem = validate(complete);
+    if (problem) { setError(problem); return; }
+    setSaving(complete ? 'complete' : 'save'); setError('');
+    const today = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+    try {
+      const { data } = await api.patch<ProductionOrder>(`/production-orders/${order.id}/stages/${stage.id}`, {
+        status: complete ? 'COMPLETED' : 'IN_PROGRESS',
+        // A stage that has not been issued its pieces yet receives the previous stage's good output.
+        ...(stage.issuedQty ? {} : { plannedQty: Math.max(stage.plannedQty, received), issuedQty: received }),
+        completedQty: complete ? finalGood : isFabric ? stage.completedQty : good,
+        rejectedQty: complete ? finalRejected : isFabric ? stage.rejectedQty : rejected,
+        rate: Number(form.rate || 0),
+        otherCost: Number(form.otherCost || 0),
+        rateUnit: form.rateUnit,
+        ...(form.inputWeightKg !== '' && { inputWeightKg: Number(form.inputWeightKg) }),
+        ...(form.outputWeightKg !== '' && { outputWeightKg: Number(form.outputWeightKg) }),
+        partnerName: form.partnerName.trim(),
+        dcNumber: form.dcNumber.trim(),
+        notes: form.notes.trim(),
+        ...(!stage.startDate && { startDate: today }),
+      });
+      onUpdated(data);
+      if (complete) toast.success(`${meta.label} completed`, { description: nextLabel ? `${finalGood.toLocaleString('en-IN')} good pieces sent to ${nextLabel}.` : 'All stages are done. The order is ready to dispatch.' });
+      else { toast.success(`${meta.label} updated`, { description: `${good.toLocaleString('en-IN')} good · ${rejected.toLocaleString('en-IN')} rejected · ${Math.max(left, 0).toLocaleString('en-IN')} left` }); setForm(blank); }
+    } catch (saveError) {
+      setError(getApiError(saveError, `Could not save ${meta.label.toLowerCase()}.`));
+    } finally { setSaving(null); }
+  }
+
+  const fieldClass = 'h-10 w-full rounded-lg border border-[#d5dcea] bg-white px-3 text-sm outline-none transition focus:border-[#2348c8] focus:ring-2 focus:ring-[#2348c8]/15 disabled:bg-slate-50';
+  const label = 'mb-1 block text-xs font-semibold';
+
+  return (
+    <section id="stage-entry" tabIndex={-1} aria-labelledby="stage-entry-heading" className="scroll-mt-24 overflow-hidden rounded-2xl border border-[#2348c8]/40 bg-white shadow-sm outline-none ring-[#2348c8]/20 focus-visible:ring-4">
+      <header className="flex flex-col gap-2 border-b border-[#dfe6f6] bg-[#eef3ff] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 items-center gap-3">
+          <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#2348c8] text-white"><Icon size={20} /></span>
+          <div className="min-w-0">
+            <p className="text-caption font-bold uppercase tracking-wider">Stage entry · step {step} of {total}</p>
+            <h2 id="stage-entry-heading" className="truncate text-lg font-extrabold">{meta.label}</h2>
+          </div>
+        </div>
+        <p className="flex items-center gap-1.5 text-xs font-semibold">{nextLabel ? <>Next: <strong>{nextLabel}</strong></> : <strong>Last stage</strong>}<ArrowRight aria-hidden="true" size={14} className="text-[#2348c8]" /></p>
+      </header>
+
+      {/* Where the pieces stand at this stage. */}
+      <div className="grid grid-cols-3 gap-px border-b border-[#e4e9f2] bg-[#e4e9f2] text-center">
+        <div className="bg-white px-3 py-3"><p className="text-caption font-bold uppercase tracking-wider">Received</p><p className="text-xl font-extrabold tabular-nums">{received.toLocaleString('en-IN')}</p><p className="truncate text-caption">{previous ? `good pcs from ${STAGE_META[previous.type].shortLabel.toLowerCase()}` : 'ordered pcs'}</p></div>
+        <div className="bg-white px-3 py-3"><p className="text-caption font-bold uppercase tracking-wider">Done</p><p className="text-xl font-extrabold tabular-nums">{(stage.completedQty + stage.rejectedQty).toLocaleString('en-IN')}</p><p className="truncate text-caption">{stage.completedQty.toLocaleString('en-IN')} good · {stage.rejectedQty.toLocaleString('en-IN')} rejected</p></div>
+        <div className={clsx('px-3 py-3', isFabric ? 'bg-white' : left < 0 ? 'bg-red-50' : 'bg-white')}><p className="text-caption font-bold uppercase tracking-wider">{isFabric ? 'Covers' : 'Left'}</p><p className="text-xl font-extrabold tabular-nums">{(isFabric ? received : Math.max(received - stage.completedQty - stage.rejectedQty, 0)).toLocaleString('en-IN')}</p><p className="truncate text-caption">{isFabric ? 'pcs of the order' : 'pcs still in work'}</p></div>
+      </div>
+
+      <div className="space-y-4 px-5 py-4">
+        {error && <div role="alert" className="rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-xs">{error}</div>}
+
+        {!isFabric && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label><span className={label}>Good pieces to add</span><input type="number" inputMode="numeric" min="0" step="1" placeholder="0" value={form.addGood} onChange={set('addGood')} className={clsx(fieldClass, 'text-base font-bold tabular-nums')} /></label>
+            <label><span className={label}>Rejected pieces to add</span><input type="number" inputMode="numeric" min="0" step="1" placeholder="0" value={form.addRejected} onChange={set('addRejected')} className={clsx(fieldClass, 'text-base font-bold tabular-nums')} /></label>
+            <p className={clsx('text-xs sm:col-span-2', left < 0 && 'font-bold')}>After this entry: <strong className="tabular-nums">{good.toLocaleString('en-IN')}</strong> good · <strong className="tabular-nums">{rejected.toLocaleString('en-IN')}</strong> rejected · <strong className="tabular-nums">{left.toLocaleString('en-IN')}</strong> left{left < 0 && ' (more than received)'}</p>
+          </div>
+        )}
+
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="lg:col-span-2"><span className={label}>{isFabric ? 'Fabric supplier / mill' : 'Unit / worker'}</span><input value={form.partnerName} onChange={set('partnerName')} placeholder={isFabric ? 'Mill or supplier name' : 'Who is doing this stage'} className={fieldClass} /></label>
+          <label><span className={label}>{isFabric ? 'Bill / DC number' : 'DC number'}</span><input value={form.dcNumber} onChange={set('dcNumber')} placeholder="DC-001" className={fieldClass} /></label>
+          <label><span className={label}>Charged per</span><select value={form.rateUnit} onChange={set('rateUnit')} className={fieldClass}><option value="PIECE">Piece</option><option value="KG">Kilogram</option></select></label>
+          <label><span className={label}>Rate / {form.rateUnit === 'KG' ? 'kg' : 'pc'}</span><input type="number" min="0" step="0.01" placeholder="0.00" value={form.rate} onChange={set('rate')} className={fieldClass} /></label>
+          <label><span className={label}>Other cost</span><input type="number" min="0" step="0.01" placeholder="0.00" value={form.otherCost} onChange={set('otherCost')} className={fieldClass} /></label>
+          {form.rateUnit === 'KG' && <>
+            <label><span className={label}>{isFabric ? 'Fabric issued (kg)' : 'Input weight (kg)'}</span><input type="number" min="0" step="0.001" value={form.inputWeightKg} onChange={set('inputWeightKg')} className={fieldClass} /></label>
+            <label><span className={label}>{isFabric ? 'Fabric weight bought (kg) *' : 'Output weight (kg) *'}</span><input type="number" min="0" step="0.001" value={form.outputWeightKg} onChange={set('outputWeightKg')} className={fieldClass} /></label>
+          </>}
+          <label className="sm:col-span-2 lg:col-span-4"><span className={label}>Notes</span><input value={form.notes} onChange={set('notes')} placeholder="Colour, measurement or quality notes" className={fieldClass} /></label>
+        </div>
+        {isFabric && order.costs.some((cost) => cost.category === 'FABRIC') && <p className="text-xs">Fabric is already under material costs, so leave this rate empty to avoid counting it twice.</p>}
+        <p className="text-xs">Stage cost: <strong className="tabular-nums">{formatCurrency(stageCostPreview)}</strong>{form.rateUnit === 'KG' ? ' · on output weight' : ' · on good + rejected pieces'}</p>
+      </div>
+
+      <footer className="flex flex-col gap-3 border-t border-[#e4e9f2] bg-[#f8faff] px-5 py-4 md:flex-row md:items-center md:justify-between">
+        <div className="min-w-0 text-xs">
+          {!isFabric && left > 0 && <p>Completing counts the <strong>{left.toLocaleString('en-IN')}</strong> pcs not yet entered as good.</p>}
+          <button type="button" onClick={() => onOpenFullForm(stage)} className="font-bold text-[#2348c8] hover:underline">Open full form (planned qty, dates)</button>
+        </div>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          {!isFabric && <button type="button" disabled={Boolean(saving)} onClick={() => void save(false)} className={clsx(outlineButton, 'h-10 justify-center')}>{saving === 'save' ? 'Saving...' : 'Save entry'}</button>}
+          <button type="button" disabled={Boolean(saving)} onClick={() => void save(true)} className="btn-primary inline-flex h-10 items-center justify-center gap-2 disabled:opacity-60">
+            {saving === 'complete' ? 'Completing...' : next ? `Complete & send ${Math.max(finalGood, 0).toLocaleString('en-IN')} pcs to ${STAGE_META[next.type].shortLabel.toLowerCase()}` : 'Complete final stage'}
+            <ArrowRight aria-hidden="true" size={15} />
+          </button>
+        </div>
+      </footer>
+    </section>
+  );
+}
+
+function ProductionWorkflow({ order, stages, locked, onEditStage }: { order: ProductionOrder; stages: ProductionStage[]; locked: boolean; onEditStage: (stage: ProductionStage) => void }) {
+  const current = currentProcess(order);
+  return (
+    <section className="overflow-hidden rounded-2xl border border-[#e4e9f2] bg-white shadow-sm" aria-labelledby="workflow-heading">
+      <header className="flex flex-col gap-2 border-b border-[#e4e9f2] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 id="workflow-heading" className="text-base font-extrabold">Production workflow</h2>
+          <p className="mt-0.5 text-xs">Each stage passes only its good pieces to the next. Rejected pieces stay at the stage that found them.</p>
+        </div>
+        {locked && <span className="inline-flex w-fit items-center gap-1.5 whitespace-nowrap rounded-full bg-slate-100 px-3 py-1 text-xs font-bold"><Lock aria-hidden="true" size={12} />Stages locked · order {order.status.toLowerCase()}</span>}
+      </header>
+
+      {/* Stepper: where the order is, at a glance. Each step jumps to its stage below. */}
+      <ol className="grid grid-cols-4 gap-y-4 border-b border-[#e4e9f2] bg-[#f8faff] px-2 py-4 sm:grid-cols-8" aria-label="Stage progress">
+        {stages.map((stage, index) => {
+          const done = stage.status === 'COMPLETED';
+          const now = !locked && stage.type === current;
+          const meta = STAGE_META[stage.type];
+          return (
+            <li key={stage.id} className="relative flex min-w-0 flex-col items-center text-center">
+              {index > 0 && <span aria-hidden="true" className={clsx('absolute right-1/2 top-4 h-0.5 w-full -translate-y-1/2', done || now ? 'bg-[#2348c8]' : 'bg-[#dfe5f1]', index === 4 && 'max-sm:hidden')} />}
+              <a href={`#stage-${stage.id}`} aria-label={`${meta.label}: ${done ? 'completed' : now ? 'current stage' : stage.status.toLowerCase().replace('_', ' ')}`} className={clsx('relative z-10 flex h-8 w-8 items-center justify-center rounded-full border-2 text-xs font-black transition-transform hover:scale-110', done ? 'border-emerald-600 bg-emerald-600 text-white' : now ? 'border-[#2348c8] bg-[#2348c8] text-white ring-4 ring-[#2348c8]/15' : 'border-[#d5dcea] bg-white')}>
+                {done ? <Check aria-hidden="true" size={15} /> : index + 1}
+              </a>
+              <span className="mt-1.5 w-full truncate px-0.5 text-caption font-bold">{meta.shortLabel}</span>
+              <span className="text-caption tabular-nums">{stage.status === 'PENDING' && !stage.issuedQty ? '—' : `${(done ? stage.completedQty : stage.issuedQty).toLocaleString('en-IN')} pcs`}</span>
+            </li>
+          );
+        })}
+      </ol>
+
+      <ul className="divide-y divide-[#eef1f6]">
+        {stages.map((stage, index) => (
+          <StageRow key={stage.id} stage={stage} index={index} previous={stages[index - 1]} next={stages[index + 1]} isCurrent={!locked && stage.type === current && stage.status !== 'COMPLETED'} locked={locked} onEdit={() => onEditStage(stage)} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function StageRow({ stage, index, previous, next, isCurrent, locked, onEdit }: { stage: ProductionStage; index: number; previous?: ProductionStage; next?: ProductionStage; isCurrent: boolean; locked: boolean; onEdit: () => void }) {
+  const meta = STAGE_META[stage.type];
+  const Icon = meta.icon;
+  const cost = stageCost(stage);
+  const done = stage.status === 'COMPLETED';
+  const waiting = Boolean(previous && previous.status !== 'COMPLETED' && stage.status === 'PENDING');
+  const inputKg = Number(stage.inputWeightKg || 0);
+  const outputKg = Number(stage.outputWeightKg || 0);
+  const byWeight = stage.rateUnit === 'KG' || inputKg > 0 || outputKg > 0;
+  const checked = stage.completedQty + stage.rejectedQty;
+  const subline = stage.type === 'MASTER' && done
+    ? `Order confirmed${stage.completedAt ? ` ${formatDate(stage.completedAt)}` : ''}`
+    : [stage.partnerName || 'No unit assigned', stage.dcNumber && `DC ${stage.dcNumber}`, stage.startDate && `Started ${formatDate(stage.startDate)}`, stage.dueDate && !done && `Due ${formatDate(stage.dueDate)}`].filter(Boolean).join(' · ');
+  const details: React.ReactNode[] = [];
+  if (stage.status === 'IN_PROGRESS' && stage.issuedQty > 0) {
+    details.push(<span key="checked" className="inline-flex items-center gap-2"><span className="h-1.5 w-24 overflow-hidden rounded-full bg-[#e4e9f2]"><span className="block h-full rounded-full bg-[#2348c8]" style={{ width: `${Math.min(100, (checked / stage.issuedQty) * 100)}%` }} /></span>{checked.toLocaleString('en-IN')} of {stage.issuedQty.toLocaleString('en-IN')} pcs done</span>);
+  }
+  if (byWeight && (inputKg || outputKg || Number(stage.rate))) {
+    details.push(<span key="kg">{inputKg ? `${inputKg} kg` : '— kg'} in → {outputKg ? `${outputKg} kg` : '— kg'} out · {formatCurrency(stage.rate)} / {stage.rateUnit === 'KG' ? 'kg' : 'pc'}{stage.completedQty && outputKg ? ` · ${(outputKg / stage.completedQty).toFixed(3)} kg / pc` : ''}</span>);
+  } else if (Number(stage.rate) > 0) {
+    details.push(<span key="rate">{formatCurrency(stage.rate)} / pc</span>);
+  }
+  if (Number(stage.otherCost) > 0) details.push(<span key="other">+ {formatCurrency(stage.otherCost)} other cost</span>);
+  if (done && next) details.push(<span key="passed" className="font-semibold">{stage.completedQty.toLocaleString('en-IN')} good pcs passed to {STAGE_META[next.type].label}</span>);
+  if (waiting && previous) details.push(<span key="waiting">Starts when {STAGE_META[previous.type].label.toLowerCase()} is completed</span>);
+  if (stage.notes) details.push(<span key="notes" className="w-full break-words">Note: {stage.notes}</span>);
+
+  return (
+    <li id={`stage-${stage.id}`} className={clsx('scroll-mt-24 px-4 py-4 transition hover:bg-[#f8faff] sm:px-5', isCurrent && 'bg-[#f8faff] shadow-[inset_3px_0_0_#2348c8]')}>
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
+        <div className="flex min-w-0 items-start gap-3">
+          <span className={clsx('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', meta.accent, waiting && 'opacity-60')}><Icon aria-hidden="true" size={18} /></span>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-caption font-black tabular-nums">{String(index + 1).padStart(2, '0')}</span>
+              <h3 className="text-sm font-extrabold">{meta.label}{isCurrent && <span className="sr-only"> (current stage)</span>}</h3>
+              <StatusBadge status={stage.status} />
+
+            </div>
+            <p className="mt-0.5 truncate text-xs" title={subline}>{subline}</p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 pl-[52px] lg:justify-end lg:pl-0">
+          <dl className="grid grid-cols-4 overflow-hidden rounded-lg border border-[#e4e9f2] text-center">
+            {([['Planned', stage.plannedQty], ['Issued', stage.issuedQty], ['Good', stage.completedQty], ['Rejected', stage.rejectedQty]] as const).map(([label, value]) => (
+              <div key={label} className={clsx('min-w-[54px] border-r border-[#e4e9f2] px-1 py-1 last:border-r-0', label === 'Rejected' && value > 0 && 'bg-red-50')}>
+                <dt className="text-caption">{label}</dt>
+                <dd className="text-sm font-extrabold tabular-nums">{value.toLocaleString('en-IN')}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="min-w-[84px] text-right">
+            <p className="text-sm font-extrabold tabular-nums">{formatCurrency(cost)}</p>
+            <p className="text-caption">{cost && stage.completedQty ? `${formatCurrency(cost / stage.completedQty)} / good pc` : 'No cost yet'}</p>
+          </div>
+          {locked ? (
+            <span className="inline-flex h-9 items-center gap-1.5 px-2 text-xs font-bold" title="Closed orders cannot be changed"><Lock aria-hidden="true" size={13} />Locked</span>
+          ) : (
+            <button type="button" onClick={isCurrent ? () => { const panel = document.getElementById('stage-entry'); panel?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); panel?.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true }); } : onEdit} aria-label={`${isCurrent ? 'Enter output for' : done ? 'Correct' : 'Plan'} ${meta.label}`} title={isCurrent ? 'Go to the stage entry' : done ? 'Correct the figures of this finished stage' : 'Set the unit, rate and dates before it starts'} className={clsx(outlineButton, isCurrent && 'border-[#2348c8] bg-[#eef3ff]')}>{isCurrent ? <ArrowRight aria-hidden="true" size={13} className="text-[#2348c8]" /> : <Pencil aria-hidden="true" size={13} className="text-[#2348c8]" />}{isCurrent ? 'Enter' : done ? 'Correct' : 'Plan'}</button>
+          )}
+        </div>
+      </div>
+      {details.length > 0 && <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 pl-[52px] text-xs">{details}</div>}
+    </li>
+  );
+}
+
+function MaterialCosts({ order, onAdd, onRemove }: { order: ProductionOrder; onAdd: () => void; onRemove: (id: string) => void }) {
+  const total = order.costs.reduce((sum, cost) => sum + Number(cost.amount || 0), 0);
+  const paid = order.costs.reduce((sum, cost) => sum + Number(cost.paidAmount || 0), 0);
+  return (
+    <section className="overflow-hidden rounded-2xl border border-[#e4e9f2] bg-white shadow-sm" aria-labelledby="costs-heading">
+      <header className="flex flex-col items-start gap-3 border-b border-[#e4e9f2] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#eef3ff] [&_svg]:text-[#2348c8]" aria-hidden="true"><Boxes size={16} /></span>
+          <div><h2 id="costs-heading" className="text-base font-extrabold">Material & accessory costs</h2><p className="text-xs">Trims, labels, packing and transport bought for this order.</p></div>
+        </div>
+        <button type="button" onClick={onAdd} className={outlineButton}><Plus aria-hidden="true" size={14} className="text-[#2348c8]" />Add cost</button>
+      </header>
+      {order.costs.length === 0 ? (
+        <p className="px-5 py-8 text-center text-xs">No material costs added yet.</p>
+      ) : (
+        <>
+          <ul className="divide-y divide-[#eef1f6] md:hidden">
+            {order.costs.map((cost) => (
+              <li key={cost.id} className="flex items-start justify-between gap-3 px-5 py-3">
+                <div className="min-w-0">
+                  <p className="break-words text-sm font-bold">{cost.description}</p>
+                  <p className="text-caption">{labelize(cost.category)} · {cost.supplier?.name || 'No supplier'}</p>
+                  <p className="mt-1 text-xs tabular-nums">{Number(cost.quantity).toLocaleString('en-IN')} × {formatCurrency(cost.rate)} · Paid {formatCurrency(cost.paidAmount)}</p>
+                </div>
+                <div className="flex shrink-0 items-start gap-1"><strong className="text-sm tabular-nums">{formatCurrency(cost.amount)}</strong><button type="button" onClick={() => onRemove(cost.id)} className="-mt-1 flex h-8 w-8 items-center justify-center rounded-lg transition hover:bg-red-50" aria-label={`Remove ${cost.description}`}><Trash2 aria-hidden="true" size={14} className="text-red-600" /></button></div>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden overflow-x-auto md:block">
+            <table className="w-full text-left text-xs">
+              <thead><tr className="border-b border-[#e4e9f2] bg-[#f8faff] text-caption font-bold uppercase tracking-wider"><th className="px-5 py-2.5">Cost item</th><th className="px-3 py-2.5">Supplier</th><th className="px-3 py-2.5 text-right">Qty × rate</th><th className="px-3 py-2.5 text-right">Amount</th><th className="px-3 py-2.5 text-right">Paid</th><th className="px-3 py-2.5 text-right">Balance</th><th className="w-12"><span className="sr-only">Remove</span></th></tr></thead>
+              <tbody>
+                {order.costs.map((cost) => {
+                  const balance = Number(cost.amount) - Number(cost.paidAmount || 0);
+                  return (
+                    <tr key={cost.id} className="border-b border-[#eef1f6] transition last:border-0 hover:bg-[#f8faff]">
+                      <td className="px-5 py-3"><span className="font-bold">{cost.description}</span><span className="block text-caption">{labelize(cost.category)}</span></td>
+                      <td className="px-3 py-3">{cost.supplier?.name || '—'}</td>
+                      <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">{Number(cost.quantity).toLocaleString('en-IN')} × {formatCurrency(cost.rate)}</td>
+                      <td className="whitespace-nowrap px-3 py-3 text-right font-extrabold tabular-nums">{formatCurrency(cost.amount)}</td>
+                      <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">{formatCurrency(cost.paidAmount)}</td>
+                      <td className="whitespace-nowrap px-3 py-3 text-right font-bold tabular-nums">{balance > 0.005 ? formatCurrency(balance) : 'Paid'}</td>
+                      <td className="pr-3"><button type="button" onClick={() => onRemove(cost.id)} className="flex h-8 w-8 items-center justify-center rounded-lg transition hover:bg-red-50" aria-label={`Remove ${cost.description}`}><Trash2 aria-hidden="true" size={14} className="text-red-600" /></button></td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <div className="flex flex-wrap justify-end gap-x-6 gap-y-1 border-t border-[#e4e9f2] bg-[#f8faff] px-5 py-3 text-xs tabular-nums">
+            <span>Total <strong>{formatCurrency(total)}</strong></span>
+            <span>Paid <strong>{formatCurrency(paid)}</strong></span>
+            <span>Balance <strong>{formatCurrency(Math.max(0, total - paid))}</strong></span>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+function OrderFacts({ order }: { order: ProductionOrder }) {
+  const colors = Object.keys(order.sizeColorBreakdown ?? {});
+  const rows: Array<[string, React.ReactNode]> = [
+    ['Customer', <>{order.party.name}{order.party.phone && <span className="block text-caption font-normal">{order.party.phone}</span>}</>],
+    ['Supplier', order.supplier ? <>{order.supplier.name}{order.supplier.phone && <span className="block text-caption font-normal">{order.supplier.phone}</span>}</> : 'Not assigned'],
+    ['Fabric', [order.fabricName, order.fabricGsm].filter(Boolean).join(' · ') || '—'],
+    ['Colours', colors.length ? colors.join(', ') : order.color || '—'],
+    ['Order date', order.orderDate ? formatDate(order.orderDate) : '—'],
+    ['Confirmed', order.confirmedAt ? formatDate(order.confirmedAt) : 'Pending'],
+    ['Transport', order.transport || '—'],
+    ['Destination', order.destination || '—'],
+  ];
+  if (order.invoiceDetails) rows.push(['Invoice', order.invoiceDetails]);
+  return (
+    <section className="rounded-2xl border border-[#e4e9f2] bg-white p-5 shadow-sm" aria-labelledby="facts-heading">
+      <h2 id="facts-heading" className="text-base font-extrabold">Order details</h2>
+      <dl className="mt-2 divide-y divide-[#eef1f6]">
+        {rows.map(([label, value]) => (
+          <div key={label} className="flex items-start justify-between gap-4 py-2 text-xs">
+            <dt className="shrink-0">{label}</dt>
+            <dd className="min-w-0 break-words text-right font-bold">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {order.sizeBreakdown && Object.keys(order.sizeBreakdown).length > 0 && (
+        <div className="mt-2 border-t border-[#eef1f6] pt-3">
+          <p className="text-caption font-bold uppercase tracking-wider">Sizes</p>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {Object.entries(order.sizeBreakdown).map(([size, quantity]) => <span key={size} className="rounded-md border border-[#e4e9f2] bg-[#f8faff] px-2 py-1 text-xs font-semibold tabular-nums">{size} <strong className="ml-0.5">{quantity}</strong></span>)}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function MasterDetails({ order }: { order: ProductionOrder }) {
-  if (!order.orderDate && !order.sizeColorBreakdown && !order.instructions) return null;
-  const supplierEstimate = order.orderedQty * Number(order.supplierRate ?? 0);
-  return <section className="card space-y-4 p-4 sm:p-5">
-    <div className="flex items-center gap-2.5"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600"><Factory aria-hidden="true" size={15} /></span><div><h3 className="text-sm font-bold text-slate-900">Order master</h3><p className="text-xs text-slate-500">{order.status === 'DRAFT' ? 'Review this draft before confirming production.' : 'Customer and supplier order details.'}</p></div></div>
-    <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4"><div><p className="text-slate-400">Order date</p><strong>{formatDate(order.orderDate)}</strong></div><div><p className="text-slate-400">Confirmed</p><strong>{order.confirmedAt ? formatDate(order.confirmedAt) : 'Pending'}</strong></div><div><p className="text-slate-400">Transport</p><strong className="break-words">{order.transport || '—'}</strong></div><div><p className="text-slate-400">Destination</p><strong className="break-words">{order.destination || '—'}</strong></div></div>
-    {order.invoiceDetails && <p className="text-xs text-slate-600"><strong>Invoice details:</strong> {order.invoiceDetails}</p>}
-    <ProductionQuantityTotals rows={productionColorRows(order)} />
-    <div className="grid gap-2 rounded-xl bg-blue-50 p-3 text-xs sm:grid-cols-3"><p>Customer estimate <strong className="block text-blue-900">{formatCurrency(order.summary.revenue)}</strong></p><p>Supplier estimate <strong className="block text-blue-900">{formatCurrency(supplierEstimate)}</strong></p><p>Estimated spread <strong className="block text-blue-900">{formatCurrency(order.summary.revenue - supplierEstimate)}</strong></p></div>
-    {order.sizeColorBreakdown && <div><h4 className="text-xs font-bold text-slate-800">Color × size quantities</h4><div className="mt-2 space-y-2">{Object.entries(order.sizeColorBreakdown).map(([color, sizes]) => <div key={color} className="flex flex-wrap items-center gap-2 border-b border-slate-100 pb-2 text-xs"><strong className="min-w-20 text-slate-800">{color}</strong>{Object.entries(sizes).filter(([, qty]) => qty > 0).map(([size, qty]) => <span key={size} className="rounded-md bg-slate-100 px-2 py-1 text-slate-600">{size}: {qty}</span>)}<span className="ml-auto font-bold text-blue-700">{Object.values(sizes).reduce((sum, qty) => sum + qty, 0)} pcs</span></div>)}</div></div>}
-    {(order.instructions?.printEmbroidery?.length ?? 0) > 0 && <div><h4 className="flex items-center gap-2 text-xs font-bold text-slate-800"><Palette aria-hidden="true" size={13} className="text-violet-600" />Print / embroidery</h4><div className="mt-2 grid gap-2 sm:grid-cols-2">{order.instructions?.printEmbroidery?.map((entry, index) => <div key={index} className="rounded-xl border border-violet-100 bg-violet-50/50 p-3 text-xs"><div className="flex flex-wrap items-center gap-2"><span className="rounded-md bg-violet-100 px-2 py-0.5 text-xs font-bold text-violet-700">{entry.method}</span><strong className="text-slate-800">{entry.placement}</strong></div>{(entry.size || entry.colors) && <p className="mt-1.5 text-xs text-slate-600">{[entry.size && `Size: ${entry.size}`, entry.colors && `Colours: ${entry.colors}`].filter(Boolean).join(' · ')}</p>}{entry.detail && <p className="mt-1 text-xs text-slate-600">{entry.detail}</p>}</div>)}</div></div>}
-    {order.instructions && <div className="grid gap-3 sm:grid-cols-3">{(['product', 'accessories', 'packing'] as const).map((group) => <div key={group} className="rounded-xl bg-slate-50 p-3"><h4 className="text-xs font-bold capitalize text-slate-800">{group === 'product' ? 'Product details' : group}</h4>{(order.instructions?.[group] ?? []).map((item, index) => <p key={index} className="mt-2 text-xs text-slate-600"><strong>{item.item}</strong>: {item.detail}</p>)}</div>)}</div>}
-  </section>;
+  const rows = productionColorRows(order);
+  const artworks = order.instructions?.printEmbroidery?.length ?? 0;
+  const instructionCount = (['product', 'accessories', 'packing'] as const).reduce((total, group) => total + (order.instructions?.[group]?.length ?? 0), 0);
+  if (!rows.length && !artworks && !instructionCount && !order.notes) return null;
+  const summary = [rows.length && `${rows.length} ${rows.length === 1 ? 'colour' : 'colours'}`, artworks && `${artworks} ${artworks === 1 ? 'artwork' : 'artworks'}`, instructionCount && `${instructionCount} ${instructionCount === 1 ? 'instruction' : 'instructions'}`, order.notes && 'notes'].filter(Boolean).join(' · ');
+  return (
+    <details open={order.status === 'DRAFT'} className="group overflow-hidden rounded-2xl border border-[#e4e9f2] bg-white shadow-sm">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 transition hover:bg-[#f8faff] [&::-webkit-details-marker]:hidden">
+        <span className="flex min-w-0 items-center gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#eef3ff] [&_svg]:text-[#2348c8]" aria-hidden="true"><Shirt size={16} /></span>
+          <span className="min-w-0"><span className="block text-base font-extrabold">Quantities & instructions</span><span className="block truncate text-xs">{summary}</span></span>
+        </span>
+        <ChevronDown aria-hidden="true" size={18} className="shrink-0 transition group-open:rotate-180" />
+      </summary>
+      <div className="space-y-4 border-t border-[#e4e9f2] px-5 py-4">
+        <ProductionQuantityTotals rows={rows} />
+        {order.sizeColorBreakdown && (
+          <div>
+            <h3 className="text-xs font-extrabold">Colour × size quantities</h3>
+            <div className="mt-2 divide-y divide-[#eef1f6] rounded-xl border border-[#e4e9f2]">
+              {Object.entries(order.sizeColorBreakdown).map(([color, sizes]) => (
+                <div key={color} className="flex flex-wrap items-center gap-2 px-3 py-2 text-xs">
+                  <strong className="min-w-20">{color}</strong>
+                  {Object.entries(sizes).filter(([, qty]) => qty > 0).map(([size, qty]) => <span key={size} className="rounded-md bg-[#f1f4fa] px-2 py-1 tabular-nums">{size}: {qty}</span>)}
+                  <span className="ml-auto font-extrabold tabular-nums">{Object.values(sizes).reduce((sum, qty) => sum + qty, 0)} pcs</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+        {artworks > 0 && (
+          <div>
+            <h3 className="flex items-center gap-2 text-xs font-extrabold"><Palette aria-hidden="true" size={13} className="text-violet-600" />Print / embroidery</h3>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              {order.instructions?.printEmbroidery?.map((entry, index) => (
+                <div key={index} className="rounded-xl border border-violet-100 bg-violet-50/50 p-3 text-xs">
+                  <div className="flex flex-wrap items-center gap-2"><span className="rounded-md bg-violet-100 px-2 py-0.5 font-bold">{entry.method}</span><strong>{entry.placement}</strong></div>
+                  {(entry.size || entry.colors) && <p className="mt-1.5">{[entry.size && `Size: ${entry.size}`, entry.colors && `Colours: ${entry.colors}`].filter(Boolean).join(' · ')}</p>}
+                  {entry.detail && <p className="mt-1">{entry.detail}</p>}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+        {instructionCount > 0 && (
+          <div className="grid gap-3 sm:grid-cols-3">
+            {(['product', 'accessories', 'packing'] as const).map((group) => (
+              <div key={group} className="rounded-xl border border-[#e4e9f2] bg-[#f8faff] p-3">
+                <h3 className="text-xs font-extrabold">{group === 'product' ? 'Product details' : group === 'accessories' ? 'Accessories' : 'Packing'}</h3>
+                {(order.instructions?.[group] ?? []).length === 0 ? <p className="mt-2 text-xs">—</p> : (order.instructions?.[group] ?? []).map((item, index) => <p key={index} className="mt-2 text-xs"><strong>{item.item}</strong>: {item.detail}</p>)}
+              </div>
+            ))}
+          </div>
+        )}
+        {order.notes && <div className="rounded-xl border border-[#e4e9f2] p-3 text-xs"><h3 className="font-extrabold">Additional notes</h3><p className="mt-1 whitespace-pre-line break-words">{order.notes}</p></div>}
+      </div>
+    </details>
+  );
 }
 
 function ProductionImages({ order, onUpdated }: { order: ProductionOrder; onUpdated: (order: ProductionOrder) => void }) {
   const [stageType, setStageType] = useState<ProductionStageType>('MASTER');
   const [imageMeta, setImageMeta] = useState({ displayName: '', color: '', sizeLabel: '', details: '' });
+  const [showForm, setShowForm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [previews, setPreviews] = useState<Record<string, string>>({});
   const orderedImages = useMemo(() => orderedProductionImages(order), [order]);
+  // Every stage or cost update returns a new order object; only download the images again when the set of images changes.
+  const imageKey = (order.images ?? []).map(({ id }) => id).join(',');
   useEffect(() => {
     let active = true;
     const urls: string[] = [];
-    void Promise.all((order.images ?? []).map(async (image) => {
-      const response = await api.get<Blob>(`/production-orders/${order.id}/images/${image.id}`, { responseType: 'blob' });
+    const ids = imageKey ? imageKey.split(',') : [];
+    void Promise.allSettled(ids.map(async (imageId) => {
+      const response = await api.get<Blob>(`/production-orders/${order.id}/images/${imageId}`, { responseType: 'blob' });
       const url = URL.createObjectURL(response.data);
       urls.push(url);
-      return [image.id, url] as const;
-    })).then((entries) => { if (active) setPreviews(Object.fromEntries(entries)); }).catch(() => { if (active) setError('Could not load an image preview.'); });
+      return [imageId, url] as const;
+    })).then((results) => {
+      if (!active) return;
+      setPreviews(Object.fromEntries(results.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []))));
+      if (results.some((result) => result.status === 'rejected')) setError('Could not load an image preview.');
+    });
     return () => { active = false; urls.forEach((url) => URL.revokeObjectURL(url)); };
-  }, [order.id, order.images]);
+  }, [order.id, imageKey]);
 
   async function upload(original?: File) {
     if (!original) return;
@@ -919,6 +1436,8 @@ function ProductionImages({ order, onUpdated }: { order: ProductionOrder; onUpda
       await api.post(`/production-orders/${order.id}/images`, body, { headers: { 'Content-Type': undefined } });
       const { data } = await api.get<ProductionOrder>(`/production-orders/${order.id}`);
       onUpdated(data);
+      setImageMeta({ displayName: '', color: '', sizeLabel: '', details: '' });
+      setShowForm(false);
     } catch (uploadError) { setError(getApiError(uploadError, 'Could not upload image.')); }
     finally { setBusy(false); }
   }
@@ -933,89 +1452,85 @@ function ProductionImages({ order, onUpdated }: { order: ProductionOrder; onUpda
     finally { setBusy(false); }
   }
 
-  return <section className="card min-w-0 p-4 sm:p-5">
-    <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-2.5"><span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600"><ImagePlus aria-hidden="true" size={15} /></span><div><h3 className="text-sm font-bold text-slate-900">Order and process images</h3><p className="text-xs text-slate-500">Upload fabric, artwork, work in progress, and finished goods.</p></div></div></div>
-    <div className="mt-3 grid gap-2 sm:grid-cols-2"><Field label="Image name"><input className="input-field" value={imageMeta.displayName} onChange={(event) => setImageMeta({ ...imageMeta, displayName: event.target.value })} placeholder="Front design" /></Field><Field label="Color"><input className="input-field" value={imageMeta.color} onChange={(event) => setImageMeta({ ...imageMeta, color: event.target.value })} placeholder="White" /></Field><Field label="Size"><input className="input-field" value={imageMeta.sizeLabel} onChange={(event) => setImageMeta({ ...imageMeta, sizeLabel: event.target.value })} placeholder="XL" /></Field><Field label="Details"><input className="input-field" value={imageMeta.details} onChange={(event) => setImageMeta({ ...imageMeta, details: event.target.value })} placeholder="Print size and placement" /></Field></div>
-    <div className="mt-3 flex flex-wrap gap-2"><select aria-label="Image process" className="input-field max-w-56" value={stageType} onChange={(event) => setStageType(event.target.value as ProductionStageType)}>{PRODUCTION_PIPELINE.map((type) => <option key={type} value={type}>{STAGE_META[type].label}</option>)}</select><label className="btn-secondary inline-flex cursor-pointer items-center gap-2"><ImagePlus aria-hidden="true" size={15} />{busy ? 'Uploading...' : 'Add image'}<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={busy} onChange={(event) => { void upload(event.target.files?.[0]); event.target.value = ''; }} /></label></div>
-    {error && <p role="alert" className="mt-2 text-xs text-red-600">{error}</p>}
-    <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-      {orderedImages.map((image, index) => <div key={image.id} className="min-w-0 overflow-hidden rounded-xl border border-slate-200"><div className="relative aspect-square bg-slate-100">{previews[image.id] && <NextImage unoptimized fill sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw" src={previews[image.id]} alt={image.displayName || image.fileName} className="object-cover" />}</div><div className="p-2"><p className="text-caption font-bold text-blue-700">Image {index + 1}</p><p className="truncate text-caption font-semibold text-slate-700" title={image.fileName}>{image.displayName || image.fileName}</p><p className="text-caption text-slate-400">{image.stageType ? STAGE_META[image.stageType].shortLabel : 'Order'} {image.color} {image.sizeLabel}</p>{image.details && <p className="mt-1 text-caption text-slate-500">{image.details}</p>}<button type="button" disabled={busy} onClick={() => void remove(image.id)} className="mt-1 text-caption font-semibold text-red-600">Remove</button></div></div>)}
-    </div>
-    {!order.images?.length && <p className="mt-3 text-xs text-slate-400">No images yet.</p>}
-  </section>;
-}
-
-function InfoCell({ icon: Icon, label, value, sub }: { icon: typeof Users; label: string; value: string; sub?: string }) {
   return (
-    <div className="group flex min-w-0 items-start gap-2.5 px-3.5 py-3 transition hover:bg-slate-50">
-      <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 transition group-hover:bg-blue-600 group-hover:text-white"><Icon aria-hidden="true" size={13} /></span>
-      <span className="min-w-0">
-        <span className="block text-caption font-bold uppercase tracking-wider text-slate-400">{label}</span>
-        <span className="mt-0.5 block truncate text-xs font-semibold text-slate-800" title={value}>{value}</span>
-        {sub && <span className="mt-0.5 block truncate text-caption text-slate-500" title={sub}>{sub}</span>}
-      </span>
-    </div>
+    <section className="min-w-0 overflow-hidden rounded-2xl border border-[#e4e9f2] bg-white shadow-sm" aria-labelledby="images-heading">
+      <header className="flex flex-col items-start gap-3 border-b border-[#e4e9f2] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#eef3ff] [&_svg]:text-[#2348c8]" aria-hidden="true"><ImagePlus size={16} /></span>
+          <div><h2 id="images-heading" className="text-base font-extrabold">Order and process images <span className="ml-1 rounded-full bg-[#eef3ff] px-2 py-0.5 text-xs tabular-nums">{orderedImages.length}</span></h2><p className="text-xs">Fabric, artwork, work in progress and finished goods.</p></div>
+        </div>
+        <button type="button" aria-expanded={showForm} onClick={() => setShowForm((open) => !open)} className={outlineButton}>{showForm ? <X aria-hidden="true" size={14} /> : <ImagePlus aria-hidden="true" size={14} className="text-[#2348c8]" />}{showForm ? 'Close' : 'Add image'}</button>
+      </header>
+      {showForm && (
+        <div className="border-b border-[#e4e9f2] bg-[#f8faff] px-5 py-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Field label="Image name"><input className="input-field" value={imageMeta.displayName} onChange={(event) => setImageMeta({ ...imageMeta, displayName: event.target.value })} placeholder="Front design" /></Field>
+            <Field label="Color"><input className="input-field" value={imageMeta.color} onChange={(event) => setImageMeta({ ...imageMeta, color: event.target.value })} placeholder="White" /></Field>
+            <Field label="Size"><input className="input-field" value={imageMeta.sizeLabel} onChange={(event) => setImageMeta({ ...imageMeta, sizeLabel: event.target.value })} placeholder="XL" /></Field>
+            <Field label="Process"><select aria-label="Image process" className="input-field" value={stageType} onChange={(event) => setStageType(event.target.value as ProductionStageType)}>{PRODUCTION_PIPELINE.map((type) => <option key={type} value={type}>{STAGE_META[type].label}</option>)}</select></Field>
+          </div>
+          <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
+            <div className="min-w-0 flex-1"><Field label="Details"><input className="input-field" value={imageMeta.details} onChange={(event) => setImageMeta({ ...imageMeta, details: event.target.value })} placeholder="Print size and placement" /></Field></div>
+            <label className="btn-primary inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap"><ImagePlus aria-hidden="true" size={15} />{busy ? 'Uploading...' : 'Choose image'}<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" disabled={busy} onChange={(event) => { void upload(event.target.files?.[0]); event.target.value = ''; }} /></label>
+          </div>
+        </div>
+      )}
+      {error && <p role="alert" className="border-b border-red-100 bg-red-50 px-5 py-2 text-xs">{error}</p>}
+      {orderedImages.length === 0 ? <p className="px-5 py-8 text-center text-xs">No images yet.</p> : (
+        <div className="grid grid-cols-2 gap-3 p-5 sm:grid-cols-3 lg:grid-cols-4">
+          {orderedImages.map((image, index) => (
+            <figure key={image.id} className="group/image min-w-0 overflow-hidden rounded-xl border border-[#e4e9f2] transition hover:border-[#2348c8] hover:shadow-md">
+              <div className="relative aspect-[4/3] bg-[#f1f4fa]">{previews[image.id] && <NextImage unoptimized fill sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw" src={previews[image.id]} alt={image.displayName || image.fileName} className="object-cover" />}<span className="absolute left-2 top-2 rounded-md bg-white/90 px-1.5 py-0.5 text-caption font-bold">Image {index + 1}</span></div>
+              <figcaption className="p-2.5">
+                <p className="truncate text-xs font-bold" title={image.fileName}>{image.displayName || image.fileName}</p>
+                <p className="truncate text-caption">{[image.stageType ? STAGE_META[image.stageType].shortLabel : 'Order', image.color, image.sizeLabel].filter(Boolean).join(' · ')}</p>
+                {image.details && <p className="mt-0.5 line-clamp-2 text-caption">{image.details}</p>}
+                <button type="button" disabled={busy} onClick={() => void remove(image.id)} className="mt-1 inline-flex items-center gap-1 text-caption font-bold disabled:opacity-50"><Trash2 aria-hidden="true" size={11} className="text-red-600" />Remove</button>
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+      )}
+    </section>
   );
-}
-
-function StageCard({ stage, onEdit }: { stage: ProductionStage; onEdit: () => void }) {
-  const meta = STAGE_META[stage.type];
-  const Icon = meta.icon;
-  const chargeable = stage.rateUnit === 'KG' ? Number(stage.outputWeightKg || 0) : stage.completedQty + stage.rejectedQty;
-  const cost = chargeable * Number(stage.rate) + Number(stage.otherCost);
-  const perPiece = stage.completedQty ? cost / stage.completedQty : 0;
-  return (
-    <article className={clsx('relative overflow-hidden rounded-xl border p-3.5', stage.status === 'COMPLETED' ? 'border-emerald-200 bg-emerald-50/30' : 'border-slate-200 bg-white')}>
-      <div className="flex items-start justify-between gap-2">
-        <span className={clsx('flex h-9 w-9 items-center justify-center rounded-lg', meta.accent)}><Icon aria-hidden="true" size={17} /></span>
-        <button type="button" onClick={onEdit} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-blue-600" aria-label={`Edit ${meta.label}`}><Pencil aria-hidden="true" size={14} /></button>
-      </div>
-      <div className="mt-3 flex items-center justify-between gap-2"><h4 className="text-xs font-bold text-slate-900">{meta.label}</h4><StatusBadge status={stage.status} /></div>
-      <div className="mt-3 grid grid-cols-4 gap-1 text-center">
-        <MiniStat label="Planned" value={stage.plannedQty} /><MiniStat label="Issued" value={stage.issuedQty} /><MiniStat label="Completed" value={stage.completedQty} /><MiniStat label="Rejected" value={stage.rejectedQty} />
-      </div>
-      {stage.rateUnit && <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-2 text-caption text-slate-600">
-        <span>In: <strong>{stage.inputWeightKg ?? '—'} kg</strong></span><span>Out: <strong>{stage.outputWeightKg ?? '—'} kg</strong></span>
-        <span>Rate: <strong>{formatCurrency(stage.rate)} / {stage.rateUnit === 'KG' ? 'kg' : 'pc'}</strong></span><span>Cost / pc: <strong>{formatCurrency(perPiece)}</strong></span>
-        <span>Weight / pc: <strong>{stage.completedQty ? (Number(stage.outputWeightKg || 0) / stage.completedQty).toFixed(3) : '0.000'} kg</strong></span>
-      </div>}
-      <div className="mt-3 space-y-1 text-caption text-slate-500">
-        <p className="truncate"><strong className="text-slate-700">Unit:</strong> {stage.partnerName || 'Not assigned'}</p>
-        <p className="truncate"><strong className="text-slate-700">DC:</strong> {stage.dcNumber || '—'} · <strong className="text-slate-700">Cost:</strong> {formatCurrency(cost)}</p>
-      </div>
-    </article>
-  );
-}
-
-function MiniStat({ label, value }: { label: string; value: number }) {
-  return <span className="rounded-lg bg-slate-50 px-1 py-2"><strong className="block text-xs text-slate-900">{value}</strong><span className="text-caption text-slate-400">{label}</span></span>;
 }
 
 function CostSummary({ order }: { order: ProductionOrder }) {
   const summary = order.summary;
+  const supplierEstimate = order.orderedQty * Number(order.supplierRate ?? 0);
   return (
-    <aside className="overflow-hidden rounded-xl bg-slate-950 text-white shadow-xl shadow-slate-200">
-      <div className="border-b border-white/10 p-4"><div className="flex items-center gap-2"><CircleDollarSign aria-hidden="true" size={18} className="text-blue-300" /><h3 className="text-sm font-bold">Order profitability</h3></div><p className="mt-1 text-caption text-slate-400">Live actual cost based on recorded production.</p></div>
-      <div className="space-y-2.5 p-4 text-xs">
-        <SummaryRow label={`Revenue (${order.orderedQty} × ${formatCurrency(order.saleRate)})`} value={formatCurrency(summary.revenue)} />
-        <SummaryRow label="Selling price / piece" value={formatCurrency(order.saleRate)} />
+    <section className="overflow-hidden rounded-2xl border border-[#e4e9f2] bg-white shadow-sm" aria-labelledby="profit-heading">
+      <header className="flex items-center gap-3 border-b border-[#e4e9f2] px-5 py-4">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#eef3ff] [&_svg]:text-[#2348c8]" aria-hidden="true"><CircleDollarSign size={16} /></span>
+        <div><h2 id="profit-heading" className="text-base font-extrabold">Order profitability</h2><p className="text-xs">Order value against the cost recorded so far.</p></div>
+      </header>
+      <dl className="space-y-2 px-5 py-4 text-xs">
+        <SummaryRow label={`Order value (${order.orderedQty.toLocaleString('en-IN')} × ${formatCurrency(order.saleRate)})`} value={formatCurrency(summary.revenue)} />
         <SummaryRow label="Process cost" value={formatCurrency(summary.processCost)} />
         <SummaryRow label="Material & accessories" value={formatCurrency(summary.materialCost)} />
-        <div className="my-3 border-t border-white/10" />
-        <SummaryRow label="Total making cost" value={formatCurrency(summary.totalMakingCost)} strong />
+        <div className="border-t border-[#eef1f6] pt-2"><SummaryRow label="Total making cost" value={formatCurrency(summary.totalMakingCost)} strong /></div>
         <SummaryRow label="Making cost / piece" value={formatCurrency(summary.costPerPiece)} />
-        <SummaryRow label="Projected profit / piece" value={formatCurrency(order.orderedQty ? summary.profit / order.orderedQty : 0)} />
+      </dl>
+      <div className={clsx('mx-4 mb-4 rounded-xl p-4', summary.profit >= 0 ? 'bg-emerald-50' : 'bg-red-50')}>
+        <p className="text-caption font-bold uppercase tracking-wider">Projected profit</p>
+        <div className="mt-1 flex items-end justify-between gap-2">
+          <strong className="text-2xl font-extrabold tabular-nums">{formatCurrency(summary.profit)}</strong>
+          <span className="rounded-full bg-white px-2 py-1 text-caption font-bold tabular-nums">{summary.marginPercent}% margin</span>
+        </div>
+        <p className="mt-1 text-caption">{formatCurrency(order.orderedQty ? summary.profit / order.orderedQty : 0)} / piece · changes as more cost is recorded</p>
       </div>
-      <div className={clsx('m-3 mt-0 rounded-xl p-3.5', summary.profit >= 0 ? 'bg-emerald-500/15' : 'bg-red-500/15')}>
-        <span className="text-caption font-bold uppercase tracking-wider text-slate-400">Projected profit</span>
-        <div className="mt-1 flex items-end justify-between gap-2"><strong className={clsx('text-xl', summary.profit >= 0 ? 'text-emerald-300' : 'text-red-300')}>{formatCurrency(summary.profit)}</strong><span className="rounded-full bg-white/10 px-2 py-1 text-caption font-bold">{summary.marginPercent}% margin</span></div>
-      </div>
-    </aside>
+      {Number(order.supplierRate ?? 0) > 0 && (
+        <dl className="space-y-2 border-t border-[#e4e9f2] bg-[#f8faff] px-5 py-3 text-xs">
+          <SummaryRow label={`Supplier quote (${formatCurrency(Number(order.supplierRate ?? 0))} / pc)`} value={formatCurrency(supplierEstimate)} />
+          <SummaryRow label="Quoted spread" value={formatCurrency(summary.revenue - supplierEstimate)} />
+        </dl>
+      )}
+    </section>
   );
 }
 
 function SummaryRow({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) {
-  return <div className="flex items-center justify-between gap-3"><span className={strong ? 'font-semibold text-slate-200' : 'text-slate-400'}>{label}</span><span className={strong ? 'font-extrabold text-white' : 'font-semibold text-slate-200'}>{value}</span></div>;
+  return <div className="flex items-center justify-between gap-3"><dt className={strong ? 'font-bold' : undefined}>{label}</dt><dd className={clsx('tabular-nums', strong ? 'text-sm font-extrabold' : 'font-semibold')}>{value}</dd></div>;
 }
 
 type MasterInstruction = { item: string; detail: string };
@@ -1341,10 +1856,18 @@ const DEFAULT_COLORS = [
   'Purple', 'Lavender', 'Lilac', 'Violet', 'Magenta', 'Brown', 'Chocolate', 'Coffee', 'Tan', 'Khaki', 'Camel',
 ];
 
-function StageFormModal({ orderId, stage, nextStage, onClose, onSaved }: { orderId: string; stage: ProductionStage; nextStage?: ProductionStage; onClose: () => void; onSaved: (order: ProductionOrder) => void }) {
+function StageFormModal({ order, stage, previousStage, nextStage, onClose, onSaved }: { order: ProductionOrder; stage: ProductionStage; previousStage?: ProductionStage; nextStage?: ProductionStage; onClose: () => void; onSaved: (order: ProductionOrder) => void }) {
   const meta = STAGE_META[stage.type];
+  // The server refuses to start a stage (status, issued or finished pieces) until the stage before it is completed.
+  const waiting = Boolean(previousStage && previousStage.status !== 'COMPLETED');
   const [form, setForm] = useState({ status: stage.status, partnerName: stage.partnerName ?? '', dcNumber: stage.dcNumber ?? '', plannedQty: String(stage.plannedQty), issuedQty: String(stage.issuedQty), completedQty: String(stage.completedQty), rejectedQty: String(stage.rejectedQty), rate: String(stage.rate), otherCost: String(stage.otherCost), inputWeightKg: String(stage.inputWeightKg ?? ''), outputWeightKg: String(stage.outputWeightKg ?? ''), rateUnit: stage.rateUnit ?? 'PIECE', startDate: dateInput(stage.startDate), dueDate: dateInput(stage.dueDate), notes: stage.notes ?? '' });
   const [saving, setSaving] = useState(false); const [error, setError] = useState('');
+  const fabricCostEntered = order.costs.some((cost) => cost.category === 'FABRIC');
+  const chargeable = form.rateUnit === 'KG' ? Number(form.outputWeightKg || 0) : Number(form.completedQty || 0) + Number(form.rejectedQty || 0);
+  const estimatedCost = chargeable * Number(form.rate || 0) + Number(form.otherCost || 0);
+  const issued = Number(form.issuedQty || 0);
+  const checked = Number(form.completedQty || 0) + Number(form.rejectedQty || 0);
+
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
@@ -1352,62 +1875,93 @@ function StageFormModal({ orderId, stage, nextStage, onClose, onSaved }: { order
     const completedQty = Number(form.completedQty);
     const rejectedQty = Number(form.rejectedQty);
     const accountedQty = completedQty + rejectedQty;
+    if ([form.plannedQty, form.issuedQty, form.completedQty, form.rejectedQty].some((value) => !Number.isSafeInteger(Number(value)) || Number(value) < 0)) {
+      setError('Quantities must be whole numbers of zero or more.');
+      return;
+    }
     if (issuedQty > Number(form.plannedQty)) {
       setError('Issued quantity cannot exceed the planned quantity.');
       return;
     }
     if (accountedQty > issuedQty) {
-      setError('Completed and rejected quantities cannot exceed the issued quantity.');
+      setError('Good and rejected quantities cannot exceed the issued quantity.');
       return;
     }
     if (form.status === 'COMPLETED' && accountedQty !== issuedQty) {
-      setError('Completed and rejected quantities must equal the issued quantity before completing this stage.');
+      setError(`Good and rejected pieces (${accountedQty}) must add up to the issued quantity (${issuedQty}) before completing this stage.`);
+      return;
+    }
+    if (form.rateUnit === 'KG' && (form.status === 'COMPLETED' || Number(form.rate) > 0) && !(Number(form.outputWeightKg) > 0)) {
+      setError(`Enter the ${stage.type === 'FABRIC_PURCHASE' ? 'purchased fabric' : 'output'} weight: this stage is charged per kilogram.`);
+      return;
+    }
+    if (stage.type === 'FABRIC_PURCHASE' && Number(form.rate) > 0 && fabricCostEntered) {
+      setError('Fabric is already entered as a material cost. Record the fabric price in one place only: set this rate to 0, or remove the fabric cost.');
+      return;
+    }
+    if (form.status === 'COMPLETED' && nextStage && nextStage.completedQty + nextStage.rejectedQty > completedQty) {
+      setError(`${STAGE_META[nextStage.type].label} has already processed ${nextStage.completedQty + nextStage.rejectedQty} pieces, more than the ${completedQty} good pieces here. Reduce its quantities first.`);
       return;
     }
     setSaving(true); setError('');
     try {
-      const { data } = await api.patch<ProductionOrder>(`/production-orders/${orderId}/stages/${stage.id}`, {
+      const { data } = await api.patch<ProductionOrder>(`/production-orders/${order.id}/stages/${stage.id}`, {
         status: form.status,
-        plannedQty: Number(form.plannedQty), issuedQty: Number(form.issuedQty), completedQty: Number(form.completedQty), rejectedQty: Number(form.rejectedQty), rate: Number(form.rate), otherCost: Number(form.otherCost),
+        plannedQty: Number(form.plannedQty), issuedQty, completedQty, rejectedQty, rate: Number(form.rate || 0), otherCost: Number(form.otherCost || 0),
         ...(stage.rateUnit && { inputWeightKg: form.inputWeightKg === '' ? undefined : Number(form.inputWeightKg), outputWeightKg: form.outputWeightKg === '' ? undefined : Number(form.outputWeightKg), rateUnit: form.rateUnit }),
-        partnerName: form.partnerName.trim() || undefined, dcNumber: form.dcNumber.trim() || undefined, startDate: form.startDate || undefined, dueDate: form.dueDate || undefined, notes: form.notes.trim() || undefined,
+        // Sent even when empty, so clearing the unit, DC number or notes is saved (leaving them out keeps the old value).
+        partnerName: form.partnerName.trim(), dcNumber: form.dcNumber.trim(), notes: form.notes.trim(),
+        startDate: form.startDate || undefined, dueDate: form.dueDate || undefined,
       });
       onSaved(data);
     } catch (saveError: unknown) { setError(getApiError(saveError, `Could not update ${meta.label.toLowerCase()}.`)); } finally { setSaving(false); }
   }
+
+  /** Marking the stage completed: every issued piece still unaccounted for is counted as good, so the totals add up. */
+  function changeStatus(status: ProductionStage['status']) {
+    setForm((current) => {
+      if (status !== 'COMPLETED') return { ...current, status };
+      const pending = Number(current.issuedQty || 0) - Number(current.completedQty || 0) - Number(current.rejectedQty || 0);
+      return { ...current, status, completedQty: pending > 0 ? String(Number(current.completedQty || 0) + pending) : current.completedQty };
+    });
+  }
+
   return (
     <Modal title={`Update ${meta.label}`} onClose={onClose} size="lg">
       <form onSubmit={submit} className="space-y-4">
         {error && <FormError message={error} />}
+        {waiting && previousStage && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs">This stage starts when <strong>{STAGE_META[previousStage.type].label}</strong> is completed. You can already set the unit, DC number, rate and dates.</p>}
         <div className="grid gap-3 sm:grid-cols-3">
-          <Field label="Status"><select className="input-field" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as ProductionStage['status'] })}><option value="PENDING">Pending</option><option value="IN_PROGRESS">In progress</option><option value="COMPLETED">Completed</option></select></Field>
+          <Field label="Status"><select className="input-field" disabled={waiting} value={form.status} onChange={(e) => changeStatus(e.target.value as ProductionStage['status'])}><option value="PENDING">Pending</option><option value="IN_PROGRESS">In progress</option><option value="COMPLETED">Completed</option></select></Field>
           <Field label="Processing unit / master"><input className="input-field" placeholder="Unit or worker name" value={form.partnerName} onChange={(e) => setForm({ ...form, partnerName: e.target.value })} /></Field>
           <Field label="DC number"><input className="input-field" placeholder="DC-001" value={form.dcNumber} onChange={(e) => setForm({ ...form, dcNumber: e.target.value })} /></Field>
         </div>
         <div className="grid gap-3 min-[400px]:grid-cols-2 sm:grid-cols-4">
-          <NumberField label="Planned qty" value={form.plannedQty} onChange={(value) => setForm({ ...form, plannedQty: value })} />
-          <NumberField label="Issued qty" value={form.issuedQty} onChange={(value) => setForm({ ...form, issuedQty: value })} />
-          <NumberField label="Completed qty" value={form.completedQty} onChange={(value) => setForm({ ...form, completedQty: value })} />
-          <NumberField label="Rejected qty" value={form.rejectedQty} onChange={(value) => setForm({ ...form, rejectedQty: value })} />
+          <NumberField label="Planned qty" disabled={waiting} value={form.plannedQty} onChange={(value) => setForm({ ...form, plannedQty: value })} />
+          <NumberField label="Issued qty" disabled={waiting} value={form.issuedQty} onChange={(value) => setForm({ ...form, issuedQty: value })} />
+          <NumberField label="Good (completed) qty" disabled={waiting} value={form.completedQty} onChange={(value) => setForm({ ...form, completedQty: value })} />
+          <NumberField label="Rejected qty" disabled={waiting} value={form.rejectedQty} onChange={(value) => setForm({ ...form, rejectedQty: value })} />
         </div>
+        {!waiting && issued > 0 && <p className={clsx('-mt-1 text-xs', checked > issued && 'font-bold')}>{checked.toLocaleString('en-IN')} of {issued.toLocaleString('en-IN')} issued pieces counted{checked < issued ? ` · ${(issued - checked).toLocaleString('en-IN')} still in work` : checked > issued ? ' · more than issued' : ' · all accounted for'}</p>}
         <div className="grid gap-3 min-[400px]:grid-cols-2 sm:grid-cols-4">
-          <NumberField label={stage.rateUnit ? 'Process rate' : 'Rate / piece'} value={form.rate} step="0.01" onChange={(value) => setForm({ ...form, rate: value })} />
+          <NumberField label={form.rateUnit === 'KG' ? 'Rate / kg' : 'Rate / piece'} value={form.rate} step="0.01" onChange={(value) => setForm({ ...form, rate: value })} />
           <NumberField label="Other cost" value={form.otherCost} step="0.01" onChange={(value) => setForm({ ...form, otherCost: value })} />
           <Field label="Start date"><input type="date" className="input-field" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} /></Field>
-          <Field label="Due date"><input type="date" className="input-field" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} /></Field>
+          <Field label="Due date"><input type="date" className="input-field" min={form.startDate || undefined} value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} /></Field>
         </div>
+        {stage.type === 'FABRIC_PURCHASE' && fabricCostEntered && <p className="-mt-1 text-xs">Fabric is already entered under material costs, so keep this rate at 0 to avoid counting it twice.</p>}
         {stage.rateUnit && <div className="grid gap-3 min-[400px]:grid-cols-2 sm:grid-cols-3">
           <Field label="Input weight (kg)"><input type="number" min="0" step="0.001" className="input-field" value={form.inputWeightKg} onChange={(event) => setForm({ ...form, inputWeightKg: event.target.value })} /></Field>
           <Field label={stage.type === 'FABRIC_PURCHASE' ? 'Purchased fabric weight (kg)' : 'Output weight (kg)'}><input type="number" min="0" step="0.001" className="input-field" value={form.outputWeightKg} onChange={(event) => setForm({ ...form, outputWeightKg: event.target.value })} /></Field>
           <Field label="Rate charged per"><select className="input-field" value={form.rateUnit} onChange={(event) => setForm({ ...form, rateUnit: event.target.value as 'PIECE' | 'KG' })}><option value="PIECE">Piece</option><option value="KG">Kilogram</option></select></Field>
         </div>}
         <Field label="Stage notes"><textarea rows={2} className="input-field resize-none" placeholder="Colour, artwork, measurement or quality notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></Field>
-        <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">Estimated stage cost: <strong className="text-slate-950">{formatCurrency((form.rateUnit === 'KG' ? Number(form.outputWeightKg) : Number(form.completedQty) + Number(form.rejectedQty)) * Number(form.rate) + Number(form.otherCost))}</strong> · Per completed piece: <strong>{formatCurrency(Number(form.completedQty) ? ((form.rateUnit === 'KG' ? Number(form.outputWeightKg) : Number(form.completedQty) + Number(form.rejectedQty)) * Number(form.rate) + Number(form.otherCost)) / Number(form.completedQty) : 0)}</strong></div>
+        <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs">Estimated stage cost: <strong>{formatCurrency(estimatedCost)}</strong> · Per good piece: <strong>{formatCurrency(Number(form.completedQty) ? estimatedCost / Number(form.completedQty) : 0)}</strong>{form.rateUnit === 'KG' ? ' · charged on output weight' : ' · charged on good + rejected pieces'}</div>
         {nextStage && (
-          <div className={clsx('rounded-lg border px-3 py-2.5 text-xs', form.status === 'COMPLETED' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-blue-100 bg-blue-50 text-blue-800')}>
+          <div className={clsx('rounded-lg border px-3 py-2.5 text-xs', form.status === 'COMPLETED' ? 'border-emerald-200 bg-emerald-50' : 'border-blue-100 bg-[#eef3ff]')}>
             {form.status === 'COMPLETED'
-              ? `${Number(form.completedQty).toLocaleString('en-IN')} completed good pieces will be planned and issued automatically to ${STAGE_META[nextStage.type].label}.`
-              : `Complete this stage to send only its completed good quantity to ${STAGE_META[nextStage.type].label}. Rejected pieces stay here.`}
+              ? `${Number(form.completedQty || 0).toLocaleString('en-IN')} good pieces will be planned and issued automatically to ${STAGE_META[nextStage.type].label}.`
+              : `Complete this stage to send only its good pieces to ${STAGE_META[nextStage.type].label}. Rejected pieces stay here.`}
           </div>
         )}
         <FormActions saving={saving} onClose={onClose} submitLabel="Update stage" />
@@ -1416,14 +1970,21 @@ function StageFormModal({ orderId, stage, nextStage, onClose, onSaved }: { order
   );
 }
 
-function CostFormModal({ orderId, suppliers, onClose, onSaved }: { orderId: string; suppliers: Supplier[]; onClose: () => void; onSaved: (order: ProductionOrder) => void }) {
-  const [form, setForm] = useState({ category: 'FABRIC' as ProductionCostCategory, description: '', supplierId: '', quantity: '1', rate: '', paidAmount: '0', notes: '' });
+function CostFormModal({ order, suppliers, onClose, onSaved }: { order: ProductionOrder; suppliers: Supplier[]; onClose: () => void; onSaved: (order: ProductionOrder) => void }) {
+  // The server keeps the fabric price in one place: the fabric purchase stage rate or a FABRIC material cost, not both.
+  const fabricInStage = Number(order.stages.find((stage) => stage.type === 'FABRIC_PURCHASE')?.rate ?? 0) > 0;
+  const [form, setForm] = useState({ category: (fabricInStage ? 'ACCESSORIES' : 'FABRIC') as ProductionCostCategory, description: '', supplierId: '', quantity: '1', rate: '', paidAmount: '0', notes: '' });
   const [saving, setSaving] = useState(false); const [error, setError] = useState('');
-  const amount = Number(form.quantity) * Number(form.rate);
+  const amount = Number((Number(form.quantity || 0) * Number(form.rate || 0)).toFixed(2));
+  const paid = Number(form.paidAmount || 0);
+  const fabricBlocked = form.category === 'FABRIC' && fabricInStage;
   async function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (saving) return; setSaving(true); setError('');
+    event.preventDefault(); if (saving) return;
+    if (fabricBlocked) { setError('The fabric price is already recorded in the fabric purchase stage. Record it in one place only.'); return; }
+    if (paid > amount + 0.005) { setError(`Paid (${formatCurrency(paid)}) cannot be more than the cost (${formatCurrency(amount)}).`); return; }
+    setSaving(true); setError('');
     try {
-      const { data } = await api.post<ProductionOrder>(`/production-orders/${orderId}/costs`, { ...form, supplierId: form.supplierId || undefined, quantity: Number(form.quantity), rate: Number(form.rate), paidAmount: Number(form.paidAmount), notes: form.notes.trim() || undefined });
+      const { data } = await api.post<ProductionOrder>(`/production-orders/${order.id}/costs`, { ...form, description: form.description.trim(), supplierId: form.supplierId || undefined, quantity: Number(form.quantity), rate: Number(form.rate), paidAmount: paid, notes: form.notes.trim() || undefined });
       onSaved(data);
     } catch (saveError: unknown) { setError(getApiError(saveError, 'Could not add production cost.')); } finally { setSaving(false); }
   }
@@ -1432,9 +1993,13 @@ function CostFormModal({ orderId, suppliers, onClose, onSaved }: { orderId: stri
       <form onSubmit={submit} className="space-y-3.5">
         {error && <FormError message={error} />}
         <div className="grid gap-3 sm:grid-cols-2"><Field label="Category"><select className="input-field" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value as ProductionCostCategory })}>{COST_CATEGORIES.map((category) => <option key={category} value={category}>{labelize(category)}</option>)}</select></Field><Field label="Supplier"><select className="input-field" value={form.supplierId} onChange={(e) => setForm({ ...form, supplierId: e.target.value })}><option value="">Not assigned</option>{suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}</select></Field></div>
-        <Field label="Description *"><input required autoFocus className="input-field" placeholder="Navy Airtex fabric" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
-        <div className="grid gap-3 min-[400px]:grid-cols-2 sm:grid-cols-3"><NumberField label="Quantity" value={form.quantity} step="0.001" onChange={(value) => setForm({ ...form, quantity: value })} /><NumberField label="Rate" value={form.rate} step="0.01" onChange={(value) => setForm({ ...form, rate: value })} /><NumberField label="Paid" value={form.paidAmount} step="0.01" onChange={(value) => setForm({ ...form, paidAmount: value })} /></div>
-        <div className="rounded-lg bg-blue-50 px-3 py-2.5 text-xs text-blue-800">Total amount <strong className="float-right text-sm">{formatCurrency(amount)}</strong></div>
+        {fabricBlocked && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs">The fabric price is already in the fabric purchase stage. Choose another category, or set that stage&apos;s rate to 0 first.</p>}
+        <Field label="Description *"><input required autoFocus className="input-field" placeholder="Navy collar & cuff rib" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
+        <div className="grid gap-3 min-[400px]:grid-cols-2 sm:grid-cols-3"><NumberField label="Quantity" value={form.quantity} step="0.001" onChange={(value) => setForm({ ...form, quantity: value })} /><NumberField label="Rate" value={form.rate} step="0.01" onChange={(value) => setForm({ ...form, rate: value })} /><NumberField label="Paid now" value={form.paidAmount} step="0.01" onChange={(value) => setForm({ ...form, paidAmount: value })} /></div>
+        <div className="space-y-1 rounded-lg bg-[#eef3ff] px-3 py-2.5 text-xs">
+          <p className="flex justify-between">Total amount <strong className="text-sm">{formatCurrency(amount)}</strong></p>
+          <p className={clsx('flex justify-between', paid > amount + 0.005 && 'font-bold')}>Balance to pay <strong>{paid > amount + 0.005 ? 'Paid is more than the cost' : formatCurrency(amount - paid)}</strong></p>
+        </div>
         <Field label="Notes"><textarea rows={2} className="input-field resize-none" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></Field>
         <FormActions saving={saving} onClose={onClose} submitLabel="Add cost" />
       </form>
@@ -1454,8 +2019,8 @@ function PickerField({ label, actionLabel, onAction, children }: { label: string
   return <div><div className="flex items-center justify-between gap-2"><span className="label">{label}</span><button type="button" onClick={onAction} className="mb-1 inline-flex items-center gap-1 whitespace-nowrap text-xs font-bold text-blue-600 hover:text-blue-700"><Plus aria-hidden="true" size={12} />{actionLabel}</button></div>{children}</div>;
 }
 
-function NumberField({ label, value, step = '1', onChange }: { label: string; value: string; step?: string; onChange: (value: string) => void }) {
-  return <Field label={label}><input type="number" min="0" step={step} required className="input-field" value={value} onChange={(event) => onChange(event.target.value)} /></Field>;
+function NumberField({ label, value, step = '1', disabled = false, onChange }: { label: string; value: string; step?: string; disabled?: boolean; onChange: (value: string) => void }) {
+  return <Field label={label}><input type="number" min="0" step={step} required disabled={disabled} className="input-field" value={value} onChange={(event) => onChange(event.target.value)} /></Field>;
 }
 
 function FormActions({ saving, onClose, submitLabel }: { saving: boolean; onClose: () => void; submitLabel: string }) {

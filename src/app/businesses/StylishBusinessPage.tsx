@@ -133,9 +133,9 @@ export default function StylishBusinessPage() {
           <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div className="flex flex-col gap-3 border-b border-slate-200 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
               <div className="flex flex-wrap gap-2" role="group" aria-label="Filter companies">
-                <button type="button" aria-pressed={filter === "ALL"} onClick={() => setFilter("ALL")} className={chip("ALL")}>All <span className="tabular-nums opacity-80">{companies.length}</span></button>
-                <button type="button" aria-pressed={filter === "GST"} onClick={() => setFilter("GST")} className={chip("GST")}>GST <span className="tabular-nums opacity-80">{gstCount}</span></button>
-                <button type="button" aria-pressed={filter === "NON_GST"} onClick={() => setFilter("NON_GST")} className={chip("NON_GST")}>Non-GST <span className="tabular-nums opacity-80">{companies.length - gstCount}</span></button>
+                <button type="button" aria-pressed={filter === "ALL"} onClick={() => setFilter("ALL")} className={chip("ALL")}>All <span className="tabular-nums">{companies.length}</span></button>
+                <button type="button" aria-pressed={filter === "GST"} onClick={() => setFilter("GST")} className={chip("GST")}>GST <span className="tabular-nums">{gstCount}</span></button>
+                <button type="button" aria-pressed={filter === "NON_GST"} onClick={() => setFilter("NON_GST")} className={chip("NON_GST")}>Non-GST <span className="tabular-nums">{companies.length - gstCount}</span></button>
               </div>
               <label className="relative w-full lg:w-72">
                 <span className="sr-only">Search companies</span>

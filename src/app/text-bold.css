@@ -1,0 +1,45 @@
+/*
+ * Site-wide bold text.
+ *
+ * Every text in the app is shown bold. Instead of forcing one weight on every element (which would flatten
+ * the extra-heavy headings to plain bold), the app font family is replaced by one whose every weight is a
+ * bold face of the same typeface:
+ *   - normal, medium and semibold text (weights 1–749)  -> the bold face   (Segoe UI Bold on Windows)
+ *   - extra-bold and black headings     (weights 750+)  -> the black face  (Segoe UI Black), as before
+ * So body text, labels, table cells, inputs and placeholders all turn bold, and headings stay heavier than
+ * the text around them. Other systems fall back to the bold faces of Arial, Helvetica Neue or Roboto.
+ * Loaded last in the root layout so it wins over the themes. Monospace codes are made bold separately.
+ */
+@font-face {
+  font-family: 'iMarrt Bold';
+  src: local('Segoe UI Bold'), local('SegoeUI-Bold'), local('Arial Bold'), local('Arial-BoldMT'),
+    local('Helvetica Neue Bold'), local('HelveticaNeue-Bold'), local('Roboto Bold'), local('Roboto-Bold');
+  font-weight: 1 749;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: 'iMarrt Bold';
+  src: local('Segoe UI Black'), local('SegoeUI-Black'), local('Arial Black'), local('Arial-Black'),
+    local('Helvetica Neue Bold'), local('HelveticaNeue-Bold'), local('Roboto Black'), local('Roboto-Black');
+  font-weight: 750 1000;
+  font-style: normal;
+}
+
+body {
+  font-family: 'iMarrt Bold', 'Segoe UI', Inter, ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Form controls and dialogs take the same font (they do not always inherit it by default). */
+:where(button, input, select, textarea, optgroup, option, [role='dialog']) {
+  font-family: inherit;
+}
+
+/* Codes in a monospace font (party codes, GSTIN, keyboard keys) keep their font and turn bold too. */
+code,
+kbd,
+samp,
+pre,
+.font-mono {
+  font-weight: 700;
+}

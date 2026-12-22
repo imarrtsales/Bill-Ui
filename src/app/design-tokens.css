@@ -128,6 +128,18 @@ body {
 }
 
 /*
+ * Screen-reader-only labels in table cells ("Actions" headers) are absolutely positioned. Inside a table that
+ * scrolls sideways they otherwise sit at the table's far right edge, outside the scroll box, and make the whole
+ * page scroll sideways. Pinning them to their containing block's corner keeps them inside the page; they stay
+ * readable to screen readers.
+ */
+:where(th, td, caption) .sr-only,
+:where(th).sr-only {
+  top: 0;
+  left: 0;
+}
+
+/*
  * 22-inch desktops (1680x1050, 1920x1080): roomier workspace chrome.
  * The panels keep their flat look; only their inner padding grows with the extra width.
  */

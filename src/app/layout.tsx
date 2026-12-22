@@ -7,6 +7,8 @@ import './brand-theme.css';
 import './design-tokens.css';
 // Loaded last: shows every text colour as black (white only on dark or filled backgrounds).
 import './text-black.css';
+// Loaded after it: every text bold (see the note at the top of the file).
+import './text-bold.css';
 
 export const metadata: Metadata = {
   title: { default: 'iMarrt Billing — Billing & Invoicing', template: '%s · iMarrt Billing' },

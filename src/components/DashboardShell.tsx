@@ -12,6 +12,7 @@ import ReferenceToolbar from './ReferenceToolbar';
 import CommandMenu from './CommandMenu';
 import CompanyCornerPicker from './CompanyCornerPicker';
 import ScrollToTopButton from './ScrollToTopButton';
+import AmountFit from './AmountFit';
 import FloatingQuickActions from './FloatingQuickActions';
 
 const PAGE_META: Record<string, { title: string; section: string }> = {
@@ -185,6 +186,7 @@ export default function DashboardShell({ children, contentClassName = '' }: { ch
         <main data-route={pathname} id="main-content" tabIndex={-1} className={`mx-auto w-full max-w-[1440px] p-4 sm:p-5 lg:p-6 xl:p-8 ${contentClassName}`}><Fragment key={preferencesVersion}>{children}</Fragment></main>
       </div>
       <ScrollToTopButton />
+      <AmountFit />
       <div className="reference-floating"><FloatingQuickActions /></div>
     </div>
   );

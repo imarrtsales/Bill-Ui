@@ -1,0 +1,126 @@
+/* Purchase & expense centre: the Sales overview's look (SalesOverview.module.css) plus the pieces only this page
+   needs: two-part chart columns (bills + expenses), the chart legend and the "due soon" summary. Text colour is
+   set site-wide (text-black.css); chart marks carry their own colour. */
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 34px);
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 5px 5px 0 0;
+}
+
+.billPart,
+.expensePart {
+  display: block;
+  min-height: 0;
+  transition: background 0.15s;
+}
+
+.billPart {
+  background: #c9d6f5;
+}
+
+.expensePart {
+  background: #f8e0a0;
+}
+
+/* The current month carries the strong colours, as on the Sales chart. */
+[data-current] .billPart {
+  background: var(--imarrt-royal, #2348c8);
+}
+
+[data-current] .expensePart {
+  background: var(--imarrt-yellow, #f5b700);
+}
+
+.hoverable:hover .billPart,
+.hoverable:focus-within .billPart {
+  background: #8fa6e6;
+}
+
+.hoverable:hover .expensePart,
+.hoverable:focus-within .expensePart {
+  background: #f1c94f;
+}
+
+.hoverable:hover [data-current] .billPart,
+.hoverable:focus-within [data-current] .billPart {
+  background: #1b39a3;
+}
+
+.hoverable:hover [data-current] .expensePart,
+.hoverable:focus-within [data-current] .expensePart {
+  background: #d9a200;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fs-xs);
+}
+
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend li b {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.swatch {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  border-radius: 3px;
+}
+
+.note {
+  margin: 10px 0 0;
+  font-size: var(--fs-micro);
+}
+
+/* Only bills that fall due soon (nothing overdue): amber instead of the overdue red. */
+.dueSoon {
+  background: #fcf1d2;
+}
+
+.panelFoot {
+  display: flex;
+  justify-content: center;
+  padding: 10px 16px;
+  border-top: 1px solid #eef1f6;
+}
+
+/* A thin note when general expenses could not be loaded. */
+.warning {
+  margin: 0;
+  padding: 10px 20px;
+  border-bottom: 1px solid #eef1f6;
+  background: #fcf1d2;
+  font-size: var(--fs-xs);
+}
+
+/* Five registers: one even row on wide screens (the shared grid would leave four and one), wrapping names. */
+nav.fiveRegisters {
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+}
+
+nav.fiveRegisters strong {
+  white-space: normal;
+}
+
+/* Payments due needs room for supplier names and dates: below 1250px it goes under the chart. */
+@media (max-width: 1250px) {
+  div.analysis {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -712,7 +712,7 @@ export default function SecurityPage() {
             </span>
 
             <div>
-              <p className="text-micro font-black uppercase tracking-[0.12em] opacity-70">
+              <p className="text-micro font-black uppercase tracking-[0.12em]">
                 MFA Status
               </p>
 

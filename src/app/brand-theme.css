@@ -109,7 +109,7 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--imarrt-royal);
 .brand-kpi { position: relative; border: 1px solid var(--imarrt-border); border-radius: 16px; background: #fff; box-shadow: var(--imarrt-shadow); transition: transform .2s, box-shadow .2s; padding: 19px 20px 17px; min-width: 0; }
 .brand-kpi > div { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: var(--fs-xs); font-weight: 550; color: #696e79; }
 .brand-kpi-icon { width: 32px; height: 32px; display: grid; place-items: center; color: var(--imarrt-royal); background: var(--imarrt-royal-soft); border-radius: 10px; }
-.brand-kpi > strong { display: block; margin: 13px 0 17px; font-size: clamp(1.625rem, 1.75vw, 2.125rem); font-weight: 650; color: #20242c; letter-spacing: -.8px; overflow-wrap: anywhere; line-height: 1.25; }
+.brand-kpi > strong { display: block; margin: 13px 0 17px; font-size: clamp(1.625rem, 1.75vw, 2.125rem); font-weight: 650; color: #20242c; letter-spacing: -.8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.25; }
 .brand-kpi > p { display: flex; align-items: center; gap: 6px; color: #797e88; font-size: var(--fs-caption); line-height: 1.6; padding-right: 18px; }
 .brand-kpi > a { position: absolute; bottom: 15px; right: 15px; color: #707683; border-radius: 5px; padding: 2px; }
 .brand-kpi > a:hover { color: var(--imarrt-accent); background: #e8ecf3; }
@@ -163,7 +163,7 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--imarrt-royal);
 .brand-donut > svg { width: 100%; height: 100%; }
 .brand-donut > div { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 22px; }
 .brand-donut span, .brand-donut small { font-size: var(--fs-micro); color: #878d98; }
-.brand-donut strong { font-size: var(--fs-xl); font-weight: 650; letter-spacing: -.7px; color: #2c3444; line-height: 1.5; margin: 5px 0; overflow-wrap: anywhere; text-align: center; }
+.brand-donut strong { font-size: var(--fs-xl); font-weight: 650; letter-spacing: -.7px; color: #2c3444; line-height: 1.5; margin: 5px 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
 .brand-expense-legend { display: grid; gap: 12px; }
 .brand-expense-legend > div, .brand-expense-legend span { display: flex; align-items: center; justify-content: space-between; gap: 9px; }
 .brand-expense-legend span { justify-content: flex-start; color: #6e7584; font-size: var(--fs-xs); min-width: 0; overflow-wrap: anywhere; }
@@ -176,7 +176,7 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--imarrt-royal);
 .brand-progress { height: 6px; border-radius: 4px; background: #e8ebf2; overflow: hidden; }
 .brand-progress span { display: block; height: 100%; background: linear-gradient(90deg, var(--imarrt-royal), var(--imarrt-yellow)); border-radius: inherit; transition: width .3s ease; }
 .brand-collection p { color: #8a909d; font-size: var(--fs-micro); line-height: 1.6; margin-top: 8px; }
-.brand-text-link { display: inline-flex; align-items: center; gap: 6px; color: #495876 !important; font-size: var(--fs-xs); font-weight: 550; }
+.brand-text-link { display: inline-flex; align-items: center; gap: 6px; color: #000 !important; font-size: var(--fs-xs); font-weight: 550; }
 .brand-text-link:hover { color: #1b38a6 !important; }
 .brand-recent { padding: 22px 0 6px; }
 .brand-recent > .brand-panel-heading { padding: 0 22px; }
@@ -192,7 +192,7 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--imarrt-royal);
 .brand-attention-row > svg { color: #737e94; flex-shrink: 0; }
 .brand-stock-value { padding: 21px; display: grid; gap: 6px; }
 .brand-stock-value span { color: #6f7a91; font-size: var(--fs-xs); }
-.brand-stock-value strong { font-size: var(--fs-stat); color: #424f6a; font-weight: 600; letter-spacing: -.6px; overflow-wrap: anywhere; }
+.brand-stock-value strong { font-size: var(--fs-stat); color: #424f6a; font-weight: 600; letter-spacing: -.6px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .brand-stock-value small { font-size: var(--fs-micro); color: #8e96a5; }
 .brand-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 35px 20px; gap: 10px; color: #7e8697; font-size: var(--fs-xs); text-align: center; min-height: 210px; }
 .brand-empty strong { font-weight: 600; color: #475267; }
@@ -423,6 +423,8 @@ input[type='checkbox'], input[type='radio'] { accent-color: var(--imarrt-royal);
 /* Sidebar hover: a lighter row, the label eases right and the icon turns gold. */
 .reference-sidebar nav :is(a, button) > span { transition: transform .18s ease, color .15s; }
 .reference-sidebar nav :is(a, button):hover:not(.reference-nav-active) { background-color: rgba(255, 255, 255, .11); }
+/* The menu list scrolls; a line and soft shadow above Log out show where it ends instead of cutting a menu item in half. */
+.reference-sidebar > footer { position: relative; z-index: 1; border-top: 1px solid rgba(255, 255, 255, .12) !important; box-shadow: 0 -12px 16px -14px rgba(0, 0, 0, .55); }
 .reference-sidebar nav :is(a, button):hover:not(.reference-nav-active) > span:nth-child(2) { transform: translateX(3px); }
 .reference-sidebar nav :is(a, button):hover:not(.reference-nav-active) svg { color: #ffd34d; }
 .reference-sidebar nav [class*='border-l'] a { transition: background-color .15s, box-shadow .15s, padding-left .18s ease; }

@@ -791,6 +791,21 @@
 
 /* ------------------------------------------------------------------ narrow panels: rows become cards */
 
+/* Mid-size panels (laptops, tablets): tighter cells so every header and amount fits its column. */
+@container (min-width: 701px) and (max-width: 960px) {
+  .page .table th,
+  .page .table td {
+    padding-inline: 10px;
+  }
+  .page .table th {
+    letter-spacing: 0.02em;
+  }
+  .page .table th:first-child,
+  .page .table td:first-child {
+    padding-left: 16px;
+  }
+}
+
 @container (max-width: 700px) {
   .page .table thead {
     display: none;

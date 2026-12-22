@@ -168,6 +168,16 @@
   font-weight: 600;
 }
 
+/* Long names wrap to a second line instead of being cut with an ellipsis. */
+.rowName {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 .rowMeta {
   font-size: var(--fs-micro);
 }

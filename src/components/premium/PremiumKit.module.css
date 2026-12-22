@@ -1,0 +1,675 @@
+/*
+ * Premium kit: the royal header band, figure cards and register tiles shared by the overview pages
+ * (Sales, Purchases, Business Documents, Settings, Parties dashboard).
+ *
+ * Solid colours only: the app theme turns gradients in the main area white. Text colour is forced site-wide
+ * (text-black.css): the band carries `bg-blue-700`, which keeps its text white and turns white surfaces opened
+ * inside it (menus, `bg-white` fields) back to black; every other surface here is white with black text, and
+ * colour lives on icons, fills and lines.
+ */
+
+.kit {
+  --pk-royal: #2348c8;
+  --pk-royal-deep: #1a37a1;
+  --pk-royal-soft: #eef3ff;
+  --pk-gold: #f5b700;
+  --pk-border: #e4e9f2;
+  --pk-line: #eef1f6;
+  --pk-shadow: 0 1px 3px rgba(15, 26, 58, 0.06);
+  --pk-shadow-lift: 0 16px 32px rgba(15, 26, 58, 0.12);
+  --pk-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* Tones: a solid colour for icon chips, lines and active states, and a soft one for tints. */
+.kit [data-tone='royal'] { --tone: #2348c8; --tone-soft: #eef3ff; --tone-ink: #fff; }
+.kit [data-tone='green'] { --tone: #1d9a5f; --tone-soft: #e4f4ec; --tone-ink: #fff; }
+.kit [data-tone='gold'] { --tone: #f5b700; --tone-soft: #fff6d6; --tone-ink: #3b2a00; }
+.kit [data-tone='red'] { --tone: #d4373f; --tone-soft: #fdecec; --tone-ink: #fff; }
+.kit [data-tone='violet'] { --tone: #6d3fd1; --tone-soft: #f2edff; --tone-ink: #fff; }
+.kit [data-tone='cyan'] { --tone: #0e8fb0; --tone-soft: #e3f5fa; --tone-ink: #fff; }
+.kit [data-tone='slate'] { --tone: #5b6478; --tone-soft: #eef1f6; --tone-ink: #fff; }
+
+/* ------------------------------------------------------------------ header band */
+
+/* Two classes so the band colour wins over the Tailwind bg-blue-700 it carries for white text. */
+.hero.hero {
+  position: relative;
+  z-index: 5;
+  padding: 22px 24px 20px;
+  border-radius: 18px;
+  background: var(--pk-royal);
+  box-shadow: 0 10px 28px rgba(35, 72, 200, 0.22);
+  isolation: isolate;
+}
+
+/* Soft solid circles and the page icon, drawn large and faint, give the band depth without gradients. They sit
+   in their own clipped layer, so menus opened from the band are not cut off. */
+.heroDecor {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.heroDecor::before,
+.heroDecor::after {
+  position: absolute;
+  z-index: -1;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.07);
+  content: '';
+  pointer-events: none;
+}
+
+.heroDecor::before {
+  top: -120px;
+  right: -60px;
+  width: 340px;
+  height: 340px;
+}
+
+.heroDecor::after {
+  right: 220px;
+  bottom: -150px;
+  width: 260px;
+  height: 260px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.heroArt {
+  position: absolute;
+  top: 50%;
+  right: 34px;
+  z-index: -1;
+  opacity: 0.1;
+  pointer-events: none;
+  transform: translateY(-50%) rotate(-8deg);
+}
+
+.heroArt svg {
+  color: #fff;
+}
+
+.heroMain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 18px;
+}
+
+.heroIcon {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  flex-shrink: 0;
+  border-radius: 15px;
+  background: var(--pk-gold);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
+}
+
+.heroIcon svg {
+  color: #2a1e00;
+}
+
+.heroText {
+  flex: 1 1 18rem;
+  min-width: 0;
+}
+
+.eyebrow {
+  margin: 0 0 2px;
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.heroText h1 {
+  margin: 0;
+  font-size: clamp(1.4rem, 1.1rem + 1vw, 1.9rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.heroSubtitle {
+  margin: 4px 0 0;
+  max-width: 46rem;
+  font-size: var(--fs-sm);
+}
+
+.heroActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Buttons on the band: translucent white with white text; the main action stays the yellow btn-primary. */
+.heroButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    transform 0.15s;
+}
+
+.heroButton svg {
+  color: #fff;
+}
+
+.heroButton:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.5);
+  background: rgba(255, 255, 255, 0.22);
+  transform: translateY(-1px);
+}
+
+.heroButton:focus-visible {
+  outline: 2px solid var(--pk-gold);
+  outline-offset: 2px;
+}
+
+.heroButton:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.heroIconButton {
+  width: 40px;
+  justify-content: center;
+  padding: 0;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fact {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
+.fact svg {
+  color: var(--pk-gold);
+}
+
+.fact b {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.heroExtra {
+  margin-top: 16px;
+}
+
+/* ------------------------------------------------------------------ figure cards */
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0;
+}
+
+.stat {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  padding: 18px 18px 16px;
+  border: 1px solid var(--pk-border);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: var(--pk-shadow);
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
+}
+
+/* A soft tone circle in the corner and a tone line along the bottom. */
+.stat::before {
+  position: absolute;
+  top: -38px;
+  right: -38px;
+  width: 110px;
+  height: 110px;
+  border-radius: 50%;
+  background: var(--tone-soft, #eef3ff);
+  content: '';
+  transition: transform 0.35s ease;
+}
+
+.stat::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  background: var(--tone, #2348c8);
+  content: '';
+  transform: scaleX(0.18);
+  transform-origin: left;
+  transition: transform 0.3s ease;
+}
+
+.stat:hover {
+  border-color: color-mix(in srgb, var(--tone, #2348c8) 35%, #fff);
+  box-shadow: var(--pk-shadow-lift);
+  transform: translateY(-3px);
+}
+
+.stat:hover::before {
+  transform: scale(1.25);
+}
+
+.stat:hover::after {
+  transform: scaleX(1);
+}
+
+.statHead {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.statIcon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  background: var(--tone, #2348c8);
+  box-shadow: 0 6px 14px color-mix(in srgb, var(--tone, #2348c8) 30%, transparent);
+  transition: transform 0.3s var(--pk-spring);
+}
+
+.statIcon svg {
+  color: var(--tone-ink, #fff);
+}
+
+.stat:hover .statIcon {
+  transform: scale(1.08) rotate(-6deg);
+}
+
+.stat dt {
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.stat dd {
+  position: relative;
+  margin: 14px 0 2px;
+  overflow: hidden;
+  font-size: clamp(1.25rem, 1rem + 0.8vw, 1.6rem);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.statNote {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-xs);
+}
+
+.statExtra {
+  position: relative;
+  margin-top: auto;
+  padding-top: 10px;
+}
+
+/* A figure that filters: its label is a button whose ::after covers the card. */
+.statToggle {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.statToggle::after {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  content: '';
+}
+
+.statToggle:focus-visible {
+  outline: none;
+}
+
+.stat:has(.statToggle:focus-visible) {
+  outline: 3px solid var(--tone, #2348c8);
+  outline-offset: 2px;
+}
+
+.stat[data-active] {
+  border: 2px solid var(--tone, #2348c8);
+  background: var(--tone-soft, #eef3ff);
+  padding: 17px 17px 15px;
+}
+
+.stat[data-active]::after {
+  transform: scaleX(1);
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--tone-soft, #eef3ff);
+  font-size: var(--fs-micro);
+  font-weight: 700;
+}
+
+.pill svg {
+  color: var(--tone, #2348c8);
+}
+
+.meter {
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--pk-line);
+}
+
+.meter > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--tone, #2348c8);
+  transition: width 0.4s ease;
+}
+
+/* ------------------------------------------------------------------ register tiles */
+
+.tilesPanel {
+  padding: 16px 18px 18px;
+  border: 1px solid var(--pk-border);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: var(--pk-shadow);
+}
+
+.tilesHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-bottom: 12px;
+}
+
+.tilesHead h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: var(--fs-base);
+  font-weight: 800;
+}
+
+.tilesHead p {
+  margin: 0;
+  font-size: var(--fs-xs);
+}
+
+.count {
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: var(--pk-royal-soft);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+}
+
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--pk-border);
+  border-radius: 14px;
+  background: #fff;
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    border-color 0.2s ease,
+    background 0.2s ease;
+}
+
+.tile:hover,
+.tile:focus-visible {
+  border-color: var(--tone, #2348c8);
+  background: color-mix(in srgb, var(--tone-soft, #eef3ff) 45%, #fff);
+  box-shadow: var(--pk-shadow-lift);
+  transform: translateY(-4px);
+}
+
+.tile:focus-visible {
+  outline: 2px solid var(--tone, #2348c8);
+  outline-offset: 2px;
+}
+
+.tileTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tileIcon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  background: var(--tone-soft, #eef3ff);
+  transition:
+    background 0.2s ease,
+    transform 0.3s var(--pk-spring),
+    box-shadow 0.2s ease;
+}
+
+.tileIcon svg {
+  color: var(--tone, #2348c8);
+  transition: color 0.2s ease;
+}
+
+.tile:hover .tileIcon,
+.tile:focus-visible .tileIcon {
+  background: var(--tone, #2348c8);
+  box-shadow: 0 8px 16px color-mix(in srgb, var(--tone, #2348c8) 32%, transparent);
+  transform: scale(1.06) rotate(-6deg);
+}
+
+.tile:hover .tileIcon svg,
+.tile:focus-visible .tileIcon svg {
+  color: var(--tone-ink, #fff);
+}
+
+.tileArrow {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--pk-line);
+  transition:
+    background 0.2s ease,
+    transform 0.2s ease;
+}
+
+.tileArrow svg {
+  color: #5b6478;
+  transition: color 0.2s ease;
+}
+
+.tile:hover .tileArrow {
+  background: var(--tone, #2348c8);
+  transform: translateX(3px);
+}
+
+.tile:hover .tileArrow svg {
+  color: var(--tone-ink, #fff);
+}
+
+.tileText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tileText strong {
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.tileText small {
+  font-size: var(--fs-xs);
+}
+
+.tileDetail {
+  font-weight: 600;
+}
+
+.tileText small b {
+  font-size: var(--fs-base);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+
+/* Wide screens: every tile in one row (up to seven), instead of a row of five and a short second row. */
+@media (min-width: 1280px) {
+  .tiles[data-cols] {
+    grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  }
+}
+
+/* ------------------------------------------------------------------ responsive */
+
+@media (max-width: 1100px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .heroArt,
+  .heroDecor::after {
+    display: none;
+  }
+}
+
+@media (max-width: 639px) {
+  .hero.hero {
+    padding: 18px 16px 16px;
+    border-radius: 16px;
+  }
+  .heroIcon {
+    width: 46px;
+    height: 46px;
+  }
+  .heroActions {
+    width: 100%;
+  }
+  .stats {
+    gap: 10px;
+  }
+  .stat {
+    padding: 14px 14px 12px;
+  }
+  .stat[data-active] {
+    padding: 13px 13px 11px;
+  }
+  .stat dd {
+    margin-top: 10px;
+  }
+  .tilesPanel {
+    padding: 14px;
+  }
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .tile {
+    padding: 12px;
+  }
+}
+
+@media (max-width: 380px) {
+  .stats,
+  .tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kit *,
+  .kit *::before,
+  .kit *::after {
+    transition: none !important;
+  }
+  .stat:hover,
+  .tile:hover,
+  .tile:focus-visible,
+  .heroButton:hover:not(:disabled),
+  .stat:hover .statIcon,
+  .tile:hover .tileIcon,
+  .tile:hover .tileArrow {
+    transform: none;
+  }
+}
