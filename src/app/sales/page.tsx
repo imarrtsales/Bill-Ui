@@ -175,7 +175,7 @@ export default function SalesPage() {
     payments: { stat: formatCompact(view.received), label: "received" },
     orders: { stat: String(view.openOrders), label: "open" },
     challans: { stat: String(view.challans.length), label: "dispatched" },
-    returns: { stat: String(view.creditNotes.length), label: `notes · ${formatCompact(view.creditValue)}` },
+    returns: { stat: String(view.creditNotes.length), label: view.creditNotes.length ? `${view.creditNotes.length === 1 ? "note" : "notes"} · ${formatCompact(view.creditValue)}` : "notes" },
   };
 
   return <SalesOverview

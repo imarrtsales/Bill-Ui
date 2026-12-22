@@ -39,12 +39,12 @@ export function ToggleRow({ label, description, checked, onChange }: { label: st
 
 export function SelectRow({ label, description, value, onChange, options }: { label: string; description?: string; value: string; onChange: (value: string) => void; options: Array<{ value: string; label: string }> }) {
   return (
-    <div className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-      <span className="min-w-0">
+    <div className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 2xl:flex-row 2xl:items-center 2xl:justify-between 2xl:gap-4">
+      <span className="min-w-0 2xl:flex-1">
         <span className="block text-sm font-semibold text-slate-800">{label}</span>
         {description && <span className="mt-0.5 block text-xs leading-5 text-slate-500">{description}</span>}
       </span>
-      <select className="input-field w-full sm:w-52" value={value} onChange={(event) => onChange(event.target.value)} aria-label={label}>
+      <select className="input-field w-full min-w-0 2xl:w-52 2xl:max-w-[60%]" value={value} onChange={(event) => onChange(event.target.value)} aria-label={label}>
         {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
       </select>
     </div>
@@ -54,7 +54,7 @@ export function SelectRow({ label, description, value, onChange, options }: { la
 export function NumberRow({ label, description, value, onChange, min = 0, max = 4 }: { label: string; description?: string; value: number; onChange: (value: number) => void; min?: number; max?: number }) {
   return (
     <div className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-      <span className="min-w-0">
+      <span className="min-w-0 sm:flex-1">
         <span className="block text-sm font-semibold text-slate-800">{label}</span>
         {description && <span className="mt-0.5 block text-xs leading-5 text-slate-500">{description}</span>}
       </span>
@@ -65,12 +65,12 @@ export function NumberRow({ label, description, value, onChange, min = 0, max = 
 
 export function TextRow({ label, description, value, onChange, placeholder }: { label: string; description?: string; value: string; onChange: (value: string) => void; placeholder?: string }) {
   return (
-    <div className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-      <span className="min-w-0">
+    <div className="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 2xl:flex-row 2xl:items-center 2xl:justify-between 2xl:gap-4">
+      <span className="min-w-0 2xl:flex-1">
         <span className="block text-sm font-semibold text-slate-800">{label}</span>
         {description && <span className="mt-0.5 block text-xs leading-5 text-slate-500">{description}</span>}
       </span>
-      <input type="text" className="input-field w-full sm:w-64" value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} aria-label={label} />
+      <input type="text" className="input-field w-full min-w-0 2xl:w-64 2xl:max-w-[60%]" value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} aria-label={label} />
     </div>
   );
 }

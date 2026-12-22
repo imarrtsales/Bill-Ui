@@ -163,16 +163,6 @@ export default function ReferenceHome({ invoices, documents, expenses, items, pa
         </div>
       </header>
 
-      {/* Quick actions */}
-      <nav aria-label="Quick actions" className="grid grid-cols-2 gap-3 min-[560px]:grid-cols-3 xl:grid-cols-6">
-        {QUICK_ACTIONS.map(({ href, label, icon: Icon }) => (
-          <Link key={href} href={href} className="group flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm transition hover:-translate-y-0.5 hover:border-[#9fb0ee] hover:shadow-md">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#eef2ff] transition group-hover:bg-[#2348c8]"><Icon aria-hidden="true" size={18} className="text-[#2348c8] group-hover:text-white" /></span>
-            <span className="min-w-0 truncate text-sm font-semibold">{label}</span>
-          </Link>
-        ))}
-      </nav>
-
       {/* Key figures */}
       <section aria-label="Business summary" className="grid grid-cols-1 gap-3 min-[520px]:grid-cols-2 xl:grid-cols-4">
         <Figure featured icon={ChartNoAxesCombined} label="Net sales" value={formatCurrency(report.sales)} note={`${periodInvoices.length} issued invoice${periodInvoices.length === 1 ? '' : 's'} in this period`} href="/invoices" />
@@ -265,6 +255,16 @@ export default function ReferenceHome({ invoices, documents, expenses, items, pa
       <CounterpartyOverview customers={customerSummary} suppliers={supplierSummary} />
 
       <ReportShortcuts cards={reportCards} periodName={periodName} />
+
+      {/* Quick actions: last on the page */}
+      <nav aria-label="Quick actions" className="grid grid-cols-2 gap-3 min-[560px]:grid-cols-3 xl:grid-cols-6">
+        {QUICK_ACTIONS.map(({ href, label, icon: Icon }) => (
+          <Link key={href} href={href} className="group flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm transition hover:-translate-y-0.5 hover:border-[#9fb0ee] hover:shadow-md">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#eef2ff] transition group-hover:bg-[#2348c8]"><Icon aria-hidden="true" size={18} className="text-[#2348c8] group-hover:text-white" /></span>
+            <span className="min-w-0 truncate text-sm font-semibold">{label}</span>
+          </Link>
+        ))}
+      </nav>
     </div>
   );
 }

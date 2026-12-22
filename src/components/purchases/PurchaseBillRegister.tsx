@@ -465,7 +465,7 @@ export default function PurchaseBillRegister() {
           </div>
         </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-3 md:flex md:items-center md:gap-2">
+        <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4 xl:flex xl:items-center xl:gap-2">
           <SummaryCard label="Paid" value={summary.paid} tone="border border-[#e4e9f2] bg-white ring-emerald-300" active={status === "PAID"} onClick={() => setStatus(status === "PAID" ? "ALL" : "PAID")} />
           <Operator>+</Operator>
           <SummaryCard label="Unpaid" value={summary.unpaid} tone="border border-[#e4e9f2] bg-white ring-sky-300" active={status === "UNPAID"} onClick={() => setStatus(status === "UNPAID" ? "ALL" : "UNPAID")} />
@@ -504,7 +504,7 @@ export default function PurchaseBillRegister() {
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1080px] text-sm">
+            <table className="w-full min-w-[960px] text-sm">
               <thead className="border-b border-slate-200 bg-slate-50 text-caption uppercase tracking-wider text-slate-500">
                 <tr>
                   {COLUMNS.map((column) => (
@@ -541,8 +541,8 @@ export default function PurchaseBillRegister() {
                         <Link href={`/documents/${row.id}`} className="font-semibold text-blue-700 hover:underline">{row.billNo || row.documentNumber}</Link>
                         {row.billNo && <span className="block text-caption text-slate-400">{row.documentNumber}</span>}
                       </td>
-                      <td className="max-w-[220px] truncate px-3 py-3 font-semibold text-slate-800" title={row.party}>{row.party}</td>
-                      <td className="max-w-[180px] truncate px-3 py-3 text-slate-600" title={row.paymentType}>{row.paymentType}</td>
+                      <td className="max-w-[170px] truncate px-3 py-3 font-semibold text-slate-800 2xl:max-w-[260px]" title={row.party}>{row.party}</td>
+                      <td className="max-w-[130px] truncate px-3 py-3 text-slate-600 2xl:max-w-[200px]" title={row.paymentType}>{row.paymentType}</td>
                       <td className="whitespace-nowrap px-3 py-3 text-right font-semibold text-slate-800">{formatCurrency(row.amount)}</td>
                       <td className="whitespace-nowrap px-3 py-3 text-right font-semibold text-slate-800">{live ? formatCurrency(row.balance) : "—"}</td>
                       <td className="whitespace-nowrap px-3 py-3 text-slate-600">{row.due && row.balance > 0 && live ? formatDate(row.due) : ""}</td>
@@ -616,16 +616,16 @@ function SummaryCard({ label, value, tone, active, onClick }: { label: string; v
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className={`min-w-0 rounded-xl px-4 py-3 text-left transition hover:-translate-y-0.5 md:min-w-[11rem] ${tone} ${active ? "ring-2" : "ring-0"}`}
+      className={`min-w-0 rounded-xl px-4 py-3 text-left transition hover:-translate-y-0.5 xl:min-w-[11rem] ${tone} ${active ? "ring-2" : "ring-0"}`}
     >
-      <span className="block text-xs font-semibold opacity-80">{label}</span>
-      <span className="mt-1 block truncate text-lg font-extrabold">{formatCurrency(value)}</span>
+      <span className="block text-xs font-semibold">{label}</span>
+      <span className="mt-1 block truncate text-base font-extrabold tabular-nums sm:text-lg">{formatCurrency(value)}</span>
     </button>
   );
 }
 
 function Operator({ children }: { children: ReactNode }) {
-  return <span aria-hidden="true" className="hidden px-1 text-xl font-bold text-slate-400 md:block">{children}</span>;
+  return <span aria-hidden="true" className="hidden px-1 text-xl font-bold text-slate-400 xl:block">{children}</span>;
 }
 
 function FilterSelect({ label, value, onChange, options, allLabel }: { label: string; value: string; onChange: (value: string) => void; options: Array<[string, string]>; allLabel: string }) {

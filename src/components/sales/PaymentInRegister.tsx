@@ -358,7 +358,7 @@ const METRIC_TONES = {
 function Metric({ label, value, icon: Icon, tone }: { label: string; value: string; icon: LucideIcon; tone: keyof typeof METRIC_TONES }) {
   const colors = METRIC_TONES[tone];
   return (
-    <div className={`flex min-w-0 flex-1 items-center gap-3 rounded-2xl border p-4 shadow-sm ${colors.card}`}>
+    <div className={`flex min-w-0 flex-1 basis-40 items-center gap-3 rounded-2xl border p-4 shadow-sm ${colors.card}`}>
       <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl shadow-sm ${colors.icon}`} aria-hidden="true">
         <Icon size={20} />
       </span>

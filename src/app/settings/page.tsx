@@ -1,28 +1,45 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import clsx from 'clsx';
 import {
-  Building2, ChevronRight, KeyRound, LayoutGrid, MessageCircle, MessageSquare, Package, Percent, Printer, Repeat, Search, Settings,
-  ShieldCheck, SlidersHorizontal, UserCog, Users, Users2,
+  ArrowLeftRight, BadgeCheck, Building2, ChevronRight, KeyRound, LayoutGrid, MessageCircle, MessageSquare, Package, Percent, Printer, Repeat,
+  Search, Settings, ShieldCheck, SlidersHorizontal, UserCog, Users, Users2, X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { HeroLink, PremiumHero, premiumKit } from '@/components/premium/PremiumKit';
 import { getActiveBusinessId, getAllPages } from '@/lib/api';
 import { usePreferences } from '@/lib/useGeneralPreferences';
 import type { Business } from '@/types';
+import styles from '../sales/SalesOverview.module.css';
+import own from './SettingsPage.module.css';
 
 type Group = 'Preferences' | 'Workspace' | 'Access';
 type SettingsEntry = { href: string; icon: LucideIcon; title: string; description: string; group: Group; summary?: string };
 
-const GROUPS: Array<{ key: Group; blurb: string; icon: LucideIcon; tile: string; bar: string; hover: string; chip: string }> = [
-  { key: 'Preferences', blurb: 'How billing, printing, tax and stock behave for the active company. Saved automatically.', icon: SlidersHorizontal, tile: 'bg-blue-50 text-[#2348c8]', bar: 'bg-[#2348c8]', hover: 'hover:border-blue-300', chip: 'bg-blue-50 text-[#2348c8]' },
-  { key: 'Workspace', blurb: 'Your business details, firms, party groups and invoice delivery.', icon: Building2, tile: 'bg-violet-50 text-violet-700', bar: 'bg-violet-600', hover: 'hover:border-violet-300', chip: 'bg-violet-50 text-violet-700' },
-  { key: 'Access', blurb: 'Who can use the app, passcodes and account protection.', icon: ShieldCheck, tile: 'bg-emerald-50 text-emerald-700', bar: 'bg-emerald-600', hover: 'hover:border-emerald-300', chip: 'bg-emerald-50 text-emerald-700' },
+const GROUPS: Array<{ key: Group; blurb: string; icon: LucideIcon }> = [
+  { key: 'Preferences', blurb: 'How billing, printing, tax and stock behave for the active company. Saved automatically.', icon: SlidersHorizontal },
+  { key: 'Workspace', blurb: 'Your business details, firms, party groups and invoice delivery.', icon: Building2 },
+  { key: 'Access', blurb: 'Who can use the app, passcodes and account protection.', icon: ShieldCheck },
 ];
 
 const TAX_TYPES: Record<string, string> = { 'igst-cgst-sgst': 'IGST / CGST + SGST', igst: 'IGST only', 'cgst-sgst': 'CGST + SGST only' };
 const onOff = (value: boolean) => (value ? 'on' : 'off');
+
+/** The text with every match of the search term marked. */
+function highlight(text: string, term: string): ReactNode {
+  if (!term) return text;
+  const parts: ReactNode[] = [];
+  const lower = text.toLowerCase();
+  let from = 0;
+  for (let at = lower.indexOf(term); at !== -1; at = lower.indexOf(term, from)) {
+    if (at > from) parts.push(text.slice(from, at));
+    parts.push(<mark key={at} className={own.hit}>{text.slice(at, at + term.length)}</mark>);
+    from = at + term.length;
+  }
+  if (from < text.length) parts.push(text.slice(from));
+  return parts;
+}
 
 export default function SettingsPage() {
   const [query, setQuery] = useState('');
@@ -63,102 +80,103 @@ export default function SettingsPage() {
 
   const term = query.trim().toLowerCase();
   const filtered = term ? settings.filter((entry) => `${entry.title} ${entry.description} ${entry.group} ${entry.summary ?? ''}`.toLowerCase().includes(term)) : settings;
+  const gstOn = Boolean(company?.gstRegistered && company?.gstin);
 
   return (
-    <div className="space-y-5">
-      {/* Header */}
-      <header className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="grid gap-4 p-5 sm:p-6 lg:grid-cols-[1fr_360px] lg:items-center">
-          <div className="flex min-w-0 items-start gap-3">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#eef3ff] [&_svg]:text-[#2348c8]" aria-hidden="true"><Settings size={22} /></span>
-            <div className="min-w-0">
-              <h1 className="text-xl font-extrabold tracking-tight sm:text-2xl">Settings</h1>
-              <p className="mt-1 max-w-2xl text-xs leading-5">Every setting in one place. Preferences save automatically for the active company.</p>
-            </div>
+    <div className={`${styles.page} ${premiumKit}`}>
+      <div className={styles.content}>
+        <PremiumHero
+          icon={Settings}
+          eyebrow={`Settings apply to ${company?.legalName || company?.name || 'the active company'}`}
+          title="Settings"
+          subtitle="Every setting in one place. Preferences save automatically for the active company."
+          actions={
+            <>
+              <HeroLink href="/profile" icon={Building2} label="Business profile" />
+              <HeroLink href="/businesses" icon={ArrowLeftRight} label="Switch company" />
+            </>
+          }
+          facts={[
+            ...(company ? [{ icon: BadgeCheck, label: gstOn ? `GSTIN ${company.gstin}` : 'Not GST registered' }] : []),
+            { icon: LayoutGrid, label: 'Settings', value: settings.length },
+            { icon: SlidersHorizontal, label: 'Sections', value: GROUPS.length },
+            { icon: Repeat, label: 'Invoice prefix', value: transaction.invoicePrefix || 'none' },
+          ]}
+        >
+          <div className={own.heroSearch}>
+            {/* bg-white turns the field's text back to black inside the band (text-black.css). */}
+            <label className={`bg-white ${own.search}`}>
+              <span className="sr-only">Search settings</span>
+              <Search size={17} aria-hidden="true" />
+              <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search settings, e.g. logo, GST, prefix" />
+              {query && (
+                <button type="button" className={own.clearSearch} onClick={() => setQuery('')} aria-label="Clear search"><X size={14} aria-hidden="true" /></button>
+              )}
+            </label>
+            <p className={own.searchNote} aria-live="polite">
+              {term ? `${filtered.length} of ${settings.length} settings match` : `${settings.length} settings in ${GROUPS.length} sections`}
+            </p>
           </div>
-          <label className="relative block">
-            <span className="sr-only">Search settings</span>
-            <Search size={17} aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-100" placeholder="Search settings, e.g. logo, GST, prefix" />
-          </label>
-        </div>
+        </PremiumHero>
 
-        {/* Active company */}
-        <div className="flex flex-col gap-3 border-t border-slate-200 bg-slate-50 px-5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-700" aria-hidden="true"><Building2 size={17} /></span>
-            <div className="min-w-0">
-              <p className="text-caption font-bold uppercase tracking-wide">Settings apply to</p>
-              <p className="truncate text-sm font-extrabold">{company?.legalName || company?.name || 'Active company'}</p>
-            </div>
-            {company && (
-              <span className="hidden rounded-full border border-slate-200 bg-white px-2.5 py-1 text-caption font-bold sm:inline">
-                {company.gstRegistered && company.gstin ? `GSTIN ${company.gstin}` : 'Not GST registered'}
-              </span>
+        <div className={own.layout}>
+          {/* Section index */}
+          <nav aria-label="Settings sections" className={`${styles.panel} ${own.index}`}>
+            <p className={own.indexTitle}>Sections</p>
+            {GROUPS.map(({ key, icon: Icon }) => {
+              const count = filtered.filter((entry) => entry.group === key).length;
+              return (
+                <a key={key} href={`#settings-${key.toLowerCase()}`} className={`${own.indexLink} ${own.toned}`} data-group={key} aria-disabled={!count || undefined} tabIndex={count ? undefined : -1}>
+                  <span className={own.groupIcon} aria-hidden="true"><Icon size={15} /></span>
+                  <span>{key}</span>
+                  <b>{count}</b>
+                </a>
+              );
+            })}
+          </nav>
+
+          {/* Settings */}
+          <div className={own.sections}>
+            {GROUPS.map(({ key, blurb, icon: Icon }) => {
+              const entries = filtered.filter((entry) => entry.group === key);
+              if (!entries.length) return null;
+              const headingId = `settings-${key.toLowerCase()}-heading`;
+              return (
+                <section key={key} id={`settings-${key.toLowerCase()}`} className={`${styles.panel} ${own.toned}`} data-group={key} aria-labelledby={headingId}>
+                  <header className={styles.panelHead}>
+                    <span className={own.groupHead}>
+                      <span className={own.groupIcon} aria-hidden="true"><Icon size={15} /></span>
+                      <span className={own.groupHeadText}>
+                        <h2 id={headingId}>{key} <span className={styles.count}>{entries.length}</span></h2>
+                        <p>{blurb}</p>
+                      </span>
+                    </span>
+                  </header>
+                  <div className={own.grid}>
+                    {entries.map(({ href, icon: EntryIcon, title, description, summary }) => (
+                      <Link key={href} href={href} className={own.card}>
+                        <span className={own.cardIcon} aria-hidden="true"><EntryIcon size={18} /></span>
+                        <span className={own.cardText}>
+                          <strong>{highlight(title, term)}</strong>
+                          <span>{highlight(description, term)}</span>
+                          {summary && <span className={own.summary}>{highlight(summary, term)}</span>}
+                        </span>
+                        <ChevronRight size={17} aria-hidden="true" className={own.arrow} />
+                      </Link>
+                    ))}
+                  </div>
+                </section>
+              );
+            })}
+
+            {!filtered.length && (
+              <section className={`${styles.panel} ${own.noResults}`} role="status">
+                <Search size={24} aria-hidden="true" />
+                <p>No setting matches “{query.trim()}”</p>
+                <button type="button" onClick={() => setQuery('')}>Clear search</button>
+              </section>
             )}
           </div>
-          <div className="flex shrink-0 gap-2">
-            <Link href="/profile" className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold hover:bg-slate-100">Business profile</Link>
-            <Link href="/businesses" className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-bold hover:bg-slate-100">Switch company</Link>
-          </div>
-        </div>
-      </header>
-
-      <div className="grid gap-5 lg:grid-cols-[220px_minmax(0,1fr)]">
-        {/* Section index */}
-        <nav aria-label="Settings sections" className="self-start rounded-2xl border border-slate-200 bg-white p-2 shadow-sm lg:sticky lg:top-4">
-          <p className="px-2.5 pb-1.5 pt-1 text-caption font-extrabold uppercase tracking-wider">Sections</p>
-          {GROUPS.map(({ key, icon: Icon, tile }) => {
-            const count = filtered.filter((entry) => entry.group === key).length;
-            return (
-              <a key={key} href={`#settings-${key.toLowerCase()}`} className={clsx('flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-sm font-semibold transition hover:bg-slate-100', !count && 'pointer-events-none opacity-40')}>
-                <span className={clsx('flex h-7 w-7 shrink-0 items-center justify-center rounded-lg', tile)} aria-hidden="true"><Icon size={15} /></span>
-                <span className="min-w-0 flex-1 truncate">{key}</span>
-                <span className="text-xs font-bold tabular-nums">{count}</span>
-              </a>
-            );
-          })}
-        </nav>
-
-        {/* Settings */}
-        <div className="min-w-0 space-y-5">
-          {GROUPS.map(({ key, blurb, tile, bar, hover, chip }) => {
-            const entries = filtered.filter((entry) => entry.group === key);
-            if (!entries.length) return null;
-            return (
-              <section key={key} id={`settings-${key.toLowerCase()}`} className="scroll-mt-4 rounded-2xl border border-slate-200 bg-white shadow-sm">
-                <div className="flex items-center gap-3 border-b border-slate-200 px-5 py-3.5">
-                  <span className={clsx('h-6 w-1.5 shrink-0 rounded-full', bar)} aria-hidden="true" />
-                  <div className="min-w-0 flex-1">
-                    <h2 className="text-sm font-extrabold">{key}</h2>
-                    <p className="text-xs">{blurb}</p>
-                  </div>
-                  <span className={clsx('shrink-0 rounded-full px-2.5 py-1 text-caption font-bold', chip)}>{entries.length}</span>
-                </div>
-                <div className="grid gap-3 p-4 md:grid-cols-2">
-                  {entries.map(({ href, icon: Icon, title, description, summary }) => (
-                    <Link key={href} href={href} className={clsx('group flex items-start gap-3.5 rounded-xl border border-slate-200 bg-white p-4 transition hover:shadow-md', hover)}>
-                      <span className={clsx('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', tile)} aria-hidden="true"><Icon size={19} /></span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-sm font-extrabold">{title}</span>
-                        <span className="mt-0.5 block text-xs leading-5">{description}</span>
-                        {summary && <span className="mt-2 inline-block rounded-md bg-slate-100 px-2 py-0.5 text-caption font-bold">{summary}</span>}
-                      </span>
-                      <ChevronRight size={17} aria-hidden="true" className="mt-1 shrink-0 text-slate-400 transition group-hover:translate-x-0.5" />
-                    </Link>
-                  ))}
-                </div>
-              </section>
-            );
-          })}
-
-          {!filtered.length && (
-            <div className="rounded-2xl border border-slate-200 bg-white px-5 py-14 text-center shadow-sm">
-              <Search size={24} aria-hidden="true" className="mx-auto text-slate-400" />
-              <p className="mt-3 text-sm font-bold">No setting matches “{query.trim()}”</p>
-              <button type="button" onClick={() => setQuery('')} className="mt-2 text-xs font-bold text-[#2348c8]">Clear search</button>
-            </div>
-          )}
         </div>
       </div>
     </div>

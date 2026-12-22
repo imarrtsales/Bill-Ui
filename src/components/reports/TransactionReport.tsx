@@ -359,7 +359,7 @@ export default function TransactionReport({ preset = 'all' }: { preset?: string 
           </button>
           {shownParties.map((p)=>(
             <button className={styles.customerButton} key={p.name} type="button" title={p.count ? undefined : 'No transactions in this period'} onClick={()=>setSelectedParty(p.name===selectedParty?'ALL':p.name)} style={{display:'flex',alignItems:'center',justifyContent:'space-between',padding:'8px 12px',fontSize:'var(--fs-xs)',fontWeight:selectedParty===p.name?700:400,background:selectedParty===p.name?'#eef3ff':'transparent',boxShadow:selectedParty===p.name?'inset 3px 0 0 #f5b700':'none',color:'#0f1a3a',opacity:p.count||selectedParty===p.name?1:.6,border:'none',cursor:'pointer',textAlign:'left'}}>
-              <span style={{overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',flex:1,marginRight:6}}>{p.name}</span>
+              <span className={styles.customerName}>{p.name}</span>
               <span style={{fontSize:'var(--fs-caption)',fontWeight:700,background:selectedParty===p.name?'rgba(255,255,255,0.25)':'#e2e8f0',color:selectedParty===p.name?'#fff':'#64748b',borderRadius:999,padding:'1px 6px',flexShrink:0}}>{p.count}</span>
             </button>
           ))}

@@ -1169,7 +1169,7 @@ function CompanyCard({
                 >
                   <MapPin size={9} />
                   {branch.name}
-                  <span className="font-medium opacity-60">({branch.code})</span>
+                  <span className="font-medium">({branch.code})</span>
                 </span>
               ))}
             </div>

@@ -152,7 +152,7 @@ export default function DashboardPage() {
       <div className="border-t border-slate-100 p-4 sm:p-5">
       <HeroHeader insights={!loading && !error ? insights : undefined} />
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <label className="text-xs font-semibold text-slate-600">Date range <select aria-label="Dashboard date range" className="input-field ml-2 w-auto" value={range} onChange={(event) => setRange(event.target.value)}><option value="ALL">All time</option><option value="TODAY">Today</option><option value="WEEK">This Week</option><option value="MONTH">This Month</option><option value="YEAR">This Year</option><option value="CUSTOM">Custom</option></select></label>
+        <label className="inline-flex max-w-full items-center gap-2 text-xs font-semibold text-slate-600">Date range <select aria-label="Dashboard date range" className="input-field w-auto min-w-0" value={range} onChange={(event) => setRange(event.target.value)}><option value="ALL">All time</option><option value="TODAY">Today</option><option value="WEEK">This Week</option><option value="MONTH">This Month</option><option value="YEAR">This Year</option><option value="CUSTOM">Custom</option></select></label>
         {range === 'CUSTOM' && <><input aria-label="From date" type="date" className="input-field w-auto" value={from} max={to} onChange={(event) => setFrom(event.target.value)} /><input aria-label="To date" type="date" className="input-field w-auto" value={to} min={from} onChange={(event) => setTo(event.target.value)} /></>}
       </div>
 
@@ -1068,7 +1068,7 @@ function FinancialSnapshot({ insights }: { insights: ReturnType<typeof calculate
         Receivable
       </p>
 
-      <p className="mt-1 text-sm font-extrabold text-slate-900">
+      <p className="mt-1 truncate text-sm font-extrabold text-slate-900">
         {formatCurrency(insights.outstanding)}
       </p>
 
@@ -1098,7 +1098,7 @@ function FinancialSnapshot({ insights }: { insights: ReturnType<typeof calculate
         Projected Profit
       </p>
 
-      <p className="mt-1 text-sm font-extrabold text-slate-900">
+      <p className="mt-1 truncate text-sm font-extrabold text-slate-900">
         {formatCurrency(insights.projectedProfit)}
       </p>
 

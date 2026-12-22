@@ -201,7 +201,11 @@ const sessionClient = axios.create({
   headers: { 'Content-Type': 'application/json' },
 });
 
-type RetryableRequestConfig = InternalAxiosRequestConfig & { _retry?: boolean; _authGeneration?: number };
+type RetryableRequestConfig = InternalAxiosRequestConfig & { _retry?: boolean; _scopeRetry?: boolean; _authGeneration?: number };
+
+/** The server's business and branch guards answer with these when the ids sent are not open to the user. */
+const NO_BUSINESS_ACCESS = 'You do not have access to this business';
+const NO_BRANCH_ACCESS = 'This branch is not available for the selected company';
 
 // Login, logout and MFA changes call resetSession(), and an expired or revoked
 // session still gets a 401 from the API, so this only skips repeat /auth/me checks
@@ -214,7 +218,6 @@ let authGeneration = 0;
 let redirectingToLogin = false;
 let refreshRequest: Promise<void> | null = null;
 let sessionRequest: Promise<SessionUser | null> | null = null;
-let businessRequest: Promise<string | null> | null = null;
 let branchRequest: Promise<string | null> | null = null;
 
 const ACTIVE_BUSINESS_KEY = 'activeBusinessId';
@@ -237,6 +240,43 @@ export function onWorkspaceChanged(handler: () => void) {
   if (typeof window === 'undefined') return () => {};
   window.addEventListener(WORKSPACE_CHANGED_EVENT, handler);
   return () => window.removeEventListener(WORKSPACE_CHANGED_EVENT, handler);
+}
+
+/** Ids of the companies the signed-in user can open, read once per session (same rule as the server's business guard). */
+let accessibleBusinessIds: Promise<Set<string>> | null = null;
+let accessibleBusinessIdsReadAt = 0;
+
+function loadAccessibleBusinessIds(maxAgeMs: number) {
+  if (accessibleBusinessIds && Date.now() - accessibleBusinessIdsReadAt <= maxAgeMs) return accessibleBusinessIds;
+  accessibleBusinessIdsReadAt = Date.now();
+  const request = collectAllPages<Business>(refreshClient, '/businesses').then(({ data }) => new Set(data.map(({ id }) => id)));
+  request.catch(() => {
+    if (accessibleBusinessIds === request) accessibleBusinessIds = null;
+  });
+  accessibleBusinessIds = request;
+  return request;
+}
+
+/**
+ * Returns `candidate` when the user can open that company, otherwise the stored
+ * active company or the first one they can open (which then becomes active).
+ */
+async function resolveAccessibleBusinessId(candidate: string | null | undefined) {
+  let ids = await loadAccessibleBusinessIds(Number.POSITIVE_INFINITY);
+  // A company created or shared since the list was read: read it again (shared by concurrent requests).
+  if (candidate && !ids.has(candidate)) ids = await loadAccessibleBusinessIds(5_000);
+  if (candidate && ids.has(candidate)) return candidate;
+
+  const stored = getActiveBusinessId();
+  if (stored && ids.has(stored)) return stored;
+  const first = ids.values().next().value ?? null;
+  if (first) {
+    if (stored) clearActiveBranch(stored);
+    setActiveBusinessId(first);
+  } else if (stored) {
+    clearActiveBusiness();
+  }
+  return first;
 }
 
 function getPageScopedBusinessId() {
@@ -269,20 +309,14 @@ api.interceptors.request.use(async (config) => {
   const isUnscoped = url === '/action-security' || url.startsWith('/auth/') || url === '/businesses' || url.startsWith('/businesses/');
   if (isUnscoped) return config;
 
-  const requestedBusinessId = config.headers.get('X-Business-Id')?.toString() || getPageScopedBusinessId() || undefined;
-  let businessId = requestedBusinessId || getActiveBusinessId();
-  if (!businessId) {
-    businessRequest ??= collectAllPages<Business>(refreshClient, '/businesses')
-      .then(({ data }) => {
-        const firstBusiness = data[0]?.id ?? null;
-        if (firstBusiness) setActiveBusinessId(firstBusiness);
-        return firstBusiness;
-      })
-      .finally(() => {
-        businessRequest = null;
-      });
-    businessId = await businessRequest;
-  }
+  const headerBusinessId = config.headers.get('X-Business-Id')?.toString() || getPageScopedBusinessId() || undefined;
+  // A company id kept in the browser (or captured by a screen) can belong to an old
+  // database or to a company the user has lost access to; the server then answers
+  // every request with "You do not have access to this business". Swap it for one
+  // the user can open, and drop the branch that went with it.
+  const businessId = await resolveAccessibleBusinessId(headerBusinessId || getActiveBusinessId());
+  const requestedBusinessId = headerBusinessId && headerBusinessId === businessId ? headerBusinessId : undefined;
+  if (headerBusinessId && headerBusinessId !== businessId) config.headers.delete('X-Branch-Id');
 
   if (!businessId) {
     if (window.location.pathname !== '/businesses') window.location.href = '/businesses';
@@ -408,6 +442,25 @@ api.interceptors.response.use(
       }
     }
 
+    // The company or branch sent is no longer open to this user (removed, access taken
+    // away, or the database was rebuilt). Re-read the company list, forget the bad ids
+    // and send the request once more with a company and branch the user can open.
+    const forbiddenMessage = error.response?.status === 403 ? error.response?.data?.message : undefined;
+    if (config && !config._scopeRetry && (forbiddenMessage === NO_BUSINESS_ACCESS || forbiddenMessage === NO_BRANCH_ACCESS)) {
+      config._scopeRetry = true;
+      const sentBusinessId = config.headers.get('X-Business-Id')?.toString();
+      if (forbiddenMessage === NO_BUSINESS_ACCESS) {
+        accessibleBusinessIds = null;
+        if (sentBusinessId && sentBusinessId === getActiveBusinessId()) clearActiveBusiness();
+        // The request interceptor checks the company sent against the fresh list and swaps it only if it is gone.
+      } else if (sentBusinessId && config.headers.get('X-Branch-Id')?.toString() === getActiveBranchId(sentBusinessId)) {
+        clearActiveBranch(sentBusinessId);
+        notifyWorkspaceChanged();
+      }
+      config.headers.delete('X-Branch-Id');
+      return api(config);
+    }
+
     if (
       error.response?.status === 403 &&
       error.response?.data?.message === 'Authenticator MFA is required for billing access' &&
@@ -440,7 +493,7 @@ export function resetSession() {
   sessionValidUntil = 0;
   recordBranches.clear();
   sessionRequest = null;
-  businessRequest = null;
+  accessibleBusinessIds = null;
   branchRequest = null;
   clearApiCache();
 }
